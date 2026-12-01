@@ -11,11 +11,11 @@ hardware switch.
 `/proc/isp/` exposes the ISP parameters as writable files. `/etc/nightmode.sh`
 applies a profile based on the current hour:
 
-| Hours | Profile | AWB | Saturation | Brightness | Contrast | Sharpness | min_fps |
-|---|---|---|---|---|---|---|---|
-| 6–15 | Day | on | 0x40 (64) | 0x40 (64) | 0x20 (32) | 3 | 8 |
-| 16–17 | Twilight | on | 0x30 (48) | 0x48 (72) | 0x24 (36) | 3 | 6 |
-| 0–5, 18–23 | Night (IR-optimized) | off | 0x14 (20) | 0x48 (72) | 0x28 (40) | 4 | 5 |
+| Hours | Profile | AWB | Saturation | Brightness | Contrast | Sharpness | min_fps | NR3D | DRC |
+|---|---|---|---|---|---|---|---|---|---|
+| 6–15 | Day | on | 0x40 (64) | 0x40 (64) | 0x20 (32) | 3 | 8 | 0x2 | 0x10 |
+| 16–17 | Twilight | on | 0x30 (48) | 0x48 (72) | 0x24 (36) | 3 | 6 | 0x3 | 0x10 |
+| 0–5, 18–23 | Night (IR-optimized) | off | 0x14 (20) | 0x48 (72) | 0x28 (40) | 4 | 5 | 0x6 | 0x10 |
 
 Night profile: AWB off (prevents IR color tint), low saturation (IR is near-monochrome),
 higher brightness/contrast/sharpness, lower min_fps (longer exposure for dark scenes).
