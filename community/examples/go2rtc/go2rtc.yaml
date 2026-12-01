@@ -11,13 +11,22 @@ webrtc:
     - 192.168.1.10:8555
 
 streams:
-  # H.264 640x480 + PCM A-law. stream1 (720p) is broken in this firmware;
-  # see docs/03-rtsp-streams.md. Use ONE consumer at a time for best frame rate.
-  xiaofang: rtsp://CAMERA_IP:554/media/stream2
+  # RECOMMENDED. The camera's H.264 path tops out at ~10-12 fps no matter what
+  # you set (see docs/02-performance.md), but its MJPEG pipeline does a true
+  # 20 fps. So send MJPEG and transcode to H.264 once, here.
+  #
+  # go2rtc spawns one ffmpeg per stream and fans the result out to every
+  # consumer, so three viewers cost the same CPU as one (~8% of a core at
+  # 640x480/20fps). #audio=pcmu converts the camera's G.726 to u-law, which
+  # WebRTC and browsers can actually play.
+  xiaofang: "ffmpeg:rtsp://CAMERA_IP:554/media/stream3#video=h264#audio=pcmu"
 
-  # MJPEG 640x480. Cheaper for snapshots, expensive for continuous viewing
-  # (it is a third encoder on the same SoC) - enable only if you need it.
-  # xiaofang_mjpeg: rtsp://CAMERA_IP:554/media/stream3
+  # Native H.264 straight from the camera. No server CPU, but this path is
+  # capped at ~10-12 fps and degrades badly with more than one viewer.
+  xiaofang_native: rtsp://CAMERA_IP:554/media/stream2
+
+  # Raw MJPEG. Fine for occasional snapshots, expensive for continuous viewing.
+  xiaofang_mjpeg: rtsp://CAMERA_IP:554/media/stream3
 
 log:
   level: info
