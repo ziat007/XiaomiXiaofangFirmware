@@ -1,0 +1,20 @@
+# Home Assistant package for the Xiaofang camera.
+# Drop into config/packages/ (requires `packages: !include_dir_named packages`
+# in configuration.yaml) or paste into configuration.yaml.
+
+camera:
+  - platform: generic
+    name: Xiaofang
+    still_image_url: "http://192.168.60.37:1984/api/frame.jpeg?src=xiaofang"
+    stream_source: "rtsp://192.168.60.37:8554/xiaofang"
+
+# Motion detection runs in HA on the camera's stream. The camera's own motion
+# daemon does not run on this SoC (see docs/06), so this is the recommended way.
+binary_sensor:
+  - platform: ffmpeg
+    name: Xiaofang motion
+    input: "-rtsp_transport tcp -i rtsp://192.168.60.37:8554/xiaofang"
+    # Tune to your scene; verify key names against your HA version's ffmpeg
+    # integration docs if motion never triggers.
+path">
+C:\Users\Samuel\AppData\Local\Temp\opencode\xiaofang-fork\community\examples\home-assistant\camera.yaml
