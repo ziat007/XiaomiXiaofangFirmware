@@ -1,5 +1,5 @@
 #!/bin/sh
-# Watchdog: restart sonix-proj if dead, reboot after 3 consecutive gateway failures.
+# Gateway watchdog + sonix-proj crash recovery
 GW="${GW:-192.168.1.1}"
 FAILFILE=/var/run/netfail
 # Restart sonix-proj if it died (keeps RTSP up)
