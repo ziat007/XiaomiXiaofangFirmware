@@ -1,0 +1,171 @@
+# Research: Xiaofang iSC5 (SN98660AFG) — Further Improvements
+
+This document consolidates findings from three parallel research agents
+(Sonix SDK & streaming, Camera improvements, Home Assistant integration)
+launched to investigate further improvements for the GrumpyMeow firmware.
+
+## 1. Hardware Capabilities (SN98660AFG)
+
+- **SoC:** ARM926EJ-S @ 402 MHz, 64 MB DDR2, LQFP-128
+- **Encoder:** H.264 BP/MP/HP Level 4.1 + MJPEG (hardware)
+- **Max throughput:** 1080p30 single stream, or 1080p30+640p30, or 720p30+720p30, or 720p30+640p30
+- **Sensor interface:** Parallel (10-bit RAW/YUV) or MIPI CSI-2 (1 lane, 800 Mbps) up to 2048×1536 (3 MP)
+- **ISP:** AE/AWB/AF/HDR, 2D/3D NR, WDR, scaling, motion detection, alpha-blending OSD
+- **Audio:** G.711 A-law/µ-law, ADPCM, 16-bit sigma-delta ADC + 10-bit R2R DAC
+- **Sensor:** SC2135 (1920×1080 native). ISP runs at 1080p natively.
+- **No IR-cut filter, no IR-LED GPIO, no hardware motion daemon (monitor_action = illegal instruction)**
+
+## 2. Streaming Architecture
+
+### Current: sonix-proj (Sonix SDK monolithic RTSP server)
+- XML-driven config from `/etc/sonix/` (copied to `/tmp/` at boot)
+- `asic_sources.xml`: resolution, fps, bitrate/qp, gop, buf_cnt, format
+- `stream-serv.xml`: ports (HTTP 8080, HTTPS 443, RTSP 554, RTP 4500/4501)
+- SysV message queues for CGI communication (kill+restart on port change)
+- **Bottleneck:** RTSP H.264 sender drops ~70% of frames (encoder produces 20 fps, delivers ~6 fps at 1080p, ~10-12 fps at 640×480)
+- MJPEG stream delivers genuine 20 fps (no sender bottleneck)
+
+### Alternative: snx_rtsp_server (Live555-based)
+- **Not present on camera** — would need to be built from Sonix SDK + Live555 + ARM uClibc cross-compiler
+- CLI flags: `-F fps` (default 30), `-W width` (default 1280), `-H height` (default 720), `-b bitrate` kbps (default 1024), `-g gop` (default 30), `-P rtsp_port` (default 8554), `-Q queueSize` (default 10), `-u url`, `-a` (audio), `-j mjpeg_qp`
+- Default device `/dev/video1`. Supports H.264/MJPEG/G.711 audio, UDP/TCP/RTP/RTSP-over-HTTP
+- **Recommended replacement** — more tunable, lower overhead
+- Requires SDK tarball (SN986_1.60_QR_Scan_019a) — NOT publicly available; Docker image `imdocked/sn98600-sdk` has it
+
+### V4L2 capabilities
+- `/dev/video0` (snx_isp): H.264, MJPEG, SNX420 (raw YUV 4:2:0). Multiple resolutions.
+- `/dev/video1` (sonix_vc): used by snx_rtsp_server. Secondary capture/encoder.
+- `/dev/video2` (sonix_vc): encoder output path.
+- Raw frame capture via SNX420 (YUV 4:2:0) on `/dev/video0`.
+- Memory-to-memory (m2m) V4L2 interface: ISP → raw SNX420 → encoder → H.264/MJPEG.
+
+## 3. ISP Parameter Map (/proc/isp/)
+
+| Directory | Parameters | Notes |
+|-----------|-----------|-------|
+| `ae/` | enable, exp_time, gain, min_fps, outdoor_mode, light-freq, absy, index, offset | Auto-exposure. Disable for fixed night exposure. |
+| `af/` | enable, position | Auto-focus (if sensor supports) |
+| `awb/` | enable, temperature | Auto white balance. Disable at night (IR). |
+| `filter/` | brightness, contrast, gamma, hue, saturation, sharpness | Per-profile image tuning |
+| `drc/` | enable, intensity | Dynamic range compression. Clamped at 0x10. |
+| `mirror-flip/` | mode | 0=normal, 1=mirror, 2=flip, 3=both (180° mount fix) |
+| `md/` | enable, window, 0-2 (block-reports, counts, threshold, block-masks) | Motion detection (3 windows) |
+| `pm/` | enable, mask, color | Privacy mask (3 regions, hex values) |
+| `osd/` | text, timestamp, templates, per-line overlays, transparency | Hardware OSD (low CPU) |
+| `iq/` | various | Image quality parameters |
+| `nr3d/` | enable, intensity | 3D noise reduction (0x0-0x6) |
+| `sensor/` | resolution, type | SC2135, 1920×1080 native |
+
+## 4. Suggested Improvements (ranked)
+
+### 4.1 Hardware OSD motion icon (easy, low CPU)
+- `/proc/isp/osd/` supports text, timestamp, templates, per-line overlays, transparency
+- Motion daemon can write `/proc/isp/osd/txt` on motion to render a hardware overlay
+- No CPU cost (rendered by ISP)
+
+### 4.2 Tune motion detection thresholds
+- `/proc/isp/md/threshold` — sensitivity (currently 0x10)
+- `/proc/isp/md/block-masks` — define detection zones per window
+- `/proc/isp/md/counts` — current motion counts
+- 3 windows (0,1,2) can have different thresholds
+
+### 4.3 Night image quality tuning
+- `filter/gamma` — adjust gamma curve for IR
+- `drc/intensity` — dynamic range (clamped 0x10)
+- `ae/outdoor_mode` — outdoor mode toggle
+- `ae/min_fps` — minimum frame rate
+- `nr3d/intensity` — already tuned (0x6 night)
+- `awb/temperature` — manual white balance when AWB off
+
+### 4.4 180° mount fix
+- `/proc/isp/mirror-flip/mode` — set to 3 for 180° rotation
+- Useful if camera is mounted upside down
+
+### 4.5 Recording on motion
+- `motionmonitor` + `motionStart.sh`/`motionEnd.sh` for SD card recording
+- `autorecordtest <duration> <quality>` for manual recording
+- Config in `records.xml`
+- HA can trigger via REST binary sensor
+
+### 4.6 Boot/RAM cleanup
+- Disable cloud apps: `DISABLE_CLOUD=1` (already no outbound connections)
+- Drop unused services: inetd (done), http-tunneling-serv (done), getty (done)
+- ~26 MB used / ~10 MB free. Keep buf_cnt=2.
+
+### 4.7 Two-way audio quality
+- µ-law 8000 Hz (fundamentally limited by hardware)
+- Port 8004 (twowayaudio binary)
+- Host-side NR via go2rtc/ffmpeg `afftdn` filter
+- Advanced Camera Card needed in HA (Generic Camera doesn't declare two-way audio)
+
+### 4.8 Digital zoom/pan
+- No exposed ISP zoom/pan/crop
+- Software zoom via go2rtc/ffmpeg (CPU on dockge host)
+- Sensor mode change may break 1080p
+
+## 5. Home Assistant Integration
+
+### go2rtc setup (already deployed)
+- Container: alexxit/go2rtc:latest, host networking, restart unless-stopped
+- Streams: xiaofang (1080p), xiaofang_native (640×480 H.264), xiaofang_mjpeg (MJPEG 20fps)
+- Endpoints: stream.html, HLS m3u8, frame.jpeg, re-published RTSP on :8554
+
+### Camera entity
+- Generic Camera integration with go2rtc RTSP source
+- Stream source: `rtsp://192.168.60.37:8554/xiaofang`
+
+### Motion detection
+- REST binary sensor polling `http://192.168.30.50:8000/motion/state.json`
+- `value_template: "{{ value_json.motion }}"`
+- `scan_interval: 2`
+
+### Two-way audio
+- Port 8004 PCM socket
+- Advanced Camera Card + go2rtc provider needed (Generic Camera doesn't declare native two-way audio)
+
+### Dashboard cards
+- picture-entity, picture-glance cards
+- Frigate optional (MQTT notifications)
+
+### Low-framerate optimizations
+- Use `stream` source in HA (not `mjpeg`)
+- Set `limit_refetch_to_url_change: true`
+- Use `framerate: 1` for snapshot refresh
+
+## 6. SD Card Recording
+
+### Motion-triggered
+- `motionmonitor` daemon + `motionStart.sh`/`motionEnd.sh` scripts
+- Records to SD card when motion detected
+- Config in `records.xml`
+
+### Manual
+- `autorecordtest <duration> <quality>` — records for specified duration
+
+### Snapshots on demand
+- No snapshot.cgi exists
+- Options: ffmpeg from RTSP, MJPEG HTTP pull, HA camera.snapshot service, snapshot.conf rolling file
+
+## 7. Hidden Web Admin CGIs
+
+~30+ CGIs available (most crash with "Illegal instruction" on SN98660AFG):
+- imagesetting.cgi, osd_setting.cgi, private_mask.cgi (crashes)
+- audio_settings.cgi, motion_detection.cgi, event_settings.cgi
+- ftp.cgi, samba.cgi, smtp.cgi, ddns.cgi, upnp.cgi, qos.cgi, snmp.cgi
+- port_settings.cgi, wireless.cgi, record_search.cgi, sys_log.cgi
+- imagesetting.cgi crashes → ISP params applied via /proc/isp/ instead
+
+## 8. Boot/Memory
+
+- RAM: 36 MB total, ~10 MB free
+- Services running: sonix-proj (28MB VSZ), boa, telnetd, crond, wpa_supplicant, motiond, twowayaudio, IspService
+- Disabled: inetd, http-tunneling-serv, getty ttyS0
+- Cloud apps: no outbound connections (firmware cloud-free)
+
+## 9. Research Sources
+
+- Sonix SDK & streaming agent: VPU capabilities, sonix-proj internals, snx_rtsp_server CLI flags, V4L2 SNX420 capture, SDK Docker image
+- Camera improvements agent: ISP parameter map, hardware OSD, digital zoom, audio, SD recording, hidden CGIs, ranked improvement suggestions
+- HA integration agent: go2rtc setup, Generic Camera config, REST motion polling, FFmpeg fallback, two-way audio, dashboard cards, Frigate optional
+- SDK tarball: NOT found on system. Docker image `imdocked/sn98600-sdk` available.
+- yi-hack issue #118: Different camera (Yi), not applicable.
