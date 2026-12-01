@@ -238,11 +238,36 @@ fi
 log "motiond wired into rc.local"
 
 # ---------------------------------------------------------------------------
+# 8c. night mode via ISP procfs (firmware imagesetting.cgi crashes on this SoC)
+# ---------------------------------------------------------------------------
+NIGHTMODE=/etc/nightmode.sh
+if [ -f "$HERE/files/nightmode.sh" ]; then
+    [ -f "$NIGHTMODE" ] && [ ! -f "$NIGHTMODE.pre-xfcust" ] && cp -p "$NIGHTMODE" "$NIGHTMODE.pre-xfcust"
+    cp "$HERE/files/nightmode.sh" "$NIGHTMODE"
+    chmod 755 "$NIGHTMODE"
+    log "installed $NIGHTMODE"
+else
+    log "nightmode.sh not found in $HERE/files - skipping night mode"
+fi
+
+# cron: run hourly (imagesetting.cgi init is left in place but crashes; nightmode.sh replaces it)
+for f in "$CRON_BOOT" "$CRON_LIVE"; do
+    add_cron "0 * * * * /bin/sh $NIGHTMODE > /dev/null 2>&1" "$f"
+done
+
+# rc.local: apply the profile for the current hour at boot
+if [ -f "$NIGHTMODE" ] && ! grep -q 'nightmode.sh' "$RC_LOCAL"; then
+    sed -i '/^\/usr\/sbin\/ntpdate/a /bin/sh '"$NIGHTMODE"' > /dev/null 2>\&1' "$RC_LOCAL"
+fi
+log "nightmode wired into rc.local and cron"
+
+# ---------------------------------------------------------------------------
 # 9. verify, then persist
 # ---------------------------------------------------------------------------
 sh -n "$RC_LOCAL" || die "rc.local failed syntax check - restore from $RC_LOCAL.pre-xfcust"
 sh -n "$WATCHDOG" || die "watchdog failed syntax check"
 [ -f "$MOTIOND" ] && (sh -n "$MOTIOND" || die "motiond.sh failed syntax check")
+[ -f "$NIGHTMODE" ] && (sh -n "$NIGHTMODE" || die "nightmode.sh failed syntax check")
 log "syntax OK"
 
 killall crond 2>/dev/null

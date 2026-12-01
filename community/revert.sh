@@ -42,6 +42,12 @@ if [ -f "$BOA_CONF.pre-xfcust" ]; then
     log "restored $BOA_CONF"
 fi
 [ -f /etc/motiond.sh ] && rm -f /etc/motiond.sh && log "removed /etc/motiond.sh"
+[ -f /etc/nightmode.sh ] && rm -f /etc/nightmode.sh && log "removed /etc/nightmode.sh"
+# also drop the nightmode cron line
+for f in "$CRON_BOOT" "$CRON_LIVE"; do
+    [ -f "$f" ] || continue
+    grep -v '/etc/nightmode.sh' "$f" > "$f.tmp" 2>/dev/null && mv "$f.tmp" "$f"
+done
 
 killall crond 2>/dev/null
 crond 2>/dev/null

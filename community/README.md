@@ -37,7 +37,8 @@ community/
 ├── files/
 │   ├── watchdog.sh           # installed to /etc/watchdog.sh by apply.sh
 │   ├── udhcpd.conf           # installed to /etc/udhcpd.conf (AP fallback DHCP)
-│   └── motiond.sh            # installed to /etc/motiond.sh (ISP motion daemon)
+│   ├── motiond.sh            # installed to /etc/motiond.sh (ISP motion daemon)
+│   └── nightmode.sh          # installed to /etc/nightmode.sh (ISP day/night profiles)
 ├── docs/
 │   ├── 01-wifi-client-mode.md
 │   ├── 02-performance.md
@@ -45,7 +46,8 @@ community/
 │   ├── 04-flash-backup.md
 │   ├── 05-service-cleanup.md
 │   ├── 06-home-assistant.md  # camera entity, motion, dashboard, automation
-│   └── 07-motion-detection.md # on-device ISP motion detection (no binary)
+│   ├── 07-motion-detection.md # on-device ISP motion detection (no binary)
+│   └── 08-night-mode.md       # ISP day/night profiles via /proc/isp
 └── examples/
     ├── go2rtc/               # plugin-free browser viewing via go2rtc
     │   ├── compose.yaml
