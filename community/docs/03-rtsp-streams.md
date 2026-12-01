@@ -54,6 +54,7 @@ SDP builder that a client could work around.
 | `res` 1280x720 → 960x540 | `sonix-proj` **segfaults** |
 | `res` 1280x720 → 640x480 | **segfaults** (duplicate of video2) |
 | `<format>h264` → `mjpeg`, keep 1280x720 | **segfaults** |
+| `disabled="1"` on the video1 source | **segfaults** — the pipeline needs all three sources |
 | Restore original | fine |
 
 Only resolutions present in the firmware's fixed encoder table are accepted, and
@@ -88,12 +89,13 @@ start-stop-daemon -S -b -x /bin/sh -- -c "/bin/sonix-proj > /tmp/sp.log 2>&1"
 `ps` must show `[s]onix-proj` — if it says `CRASHED`, restore immediately.
 Telnet/WebAdmin stay up regardless because they are separate processes.
 
-## Untested idea worth trying
+## `disabled="1"` on video1 — tested, crashes
 
-`video1` carries `disabled="0"`. Setting it to `disabled="1"` may stop the 720p
-encoder from being instantiated at all, freeing cycles for `stream2`. It has not
-been validated; if you try it, confirm with `ffprobe` that `stream2` still
-delivers frames and that `stream1` failing is acceptable to you.
+`video1` carries `disabled="0"`. Setting it to `disabled="1"` was expected to stop
+the 720p encoder from being instantiated at all and free cycles for `stream2`.
+**It segfaults `sonix-proj` instead** (`ps` shows nothing after the restart, telnet
+and WebAdmin stay up because they are separate processes). The encoder pipeline
+requires all three sources to be present, so switching one off is not an option.
 
 ## Quick test commands
 

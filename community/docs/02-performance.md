@@ -8,7 +8,7 @@ Measured on an iSC5 (SN98660AFG, ARM926EJ-S @ 402 MHz, 36 MB RAM, RTL8188ETV).
 |---|---|
 | `isp_fps.conf` setting | `isp_fps 20` |
 | Stream config (`asic_sources.xml`) | video1 1280x720 h264 25 fps · video2 640x480 h264 25 fps · video3 640x480 mjpeg 25 fps |
-| **Delivered rate, stream2, no other consumer** | **~13 fps** |
+| **Delivered rate, stream2, no other consumer** | **~10 fps** (145 frames in 15 s; the `fps=` ffmpeg prints is its decode speed, not the arrival rate) |
 | Delivered rate, stream2, with 2–3 other consumers (WebRTC tab + MJPEG tab + snapshot poll) | ~4–7 fps |
 | CPU while streaming | `sonix-proj` ~21 %, `isp` ~7 %, **58 % idle** |
 | WiFi | 2.412 GHz, 72.2 Mbit/s PHY, link quality ~52/100 |
@@ -32,9 +32,10 @@ every extra consumer steals frames from the others.
    window *and* an RTSP recorder each count as separate consumers.
 5. **`stream1` (720p) is broken and wasted.** See `03-rtsp-streams.md` — the
    encoder emits an invalid SPS, so nothing can decode it, yet the pipeline still
-   runs it. Setting `disabled="1"` on the `video1` source in
-   `/etc/sonix/asic_sources.xml` frees encoder time; test carefully (see that doc
-   for the copy-to-`/tmp` + restart procedure).
+   runs it. **There is no way to switch it off:** setting `disabled="1"` on the
+   `video1` source in `/etc/sonix/asic_sources.xml` segfaults `sonix-proj`
+   (tested), and so does every resolution or codec change. The three encoders are
+   fixed; the only lever is how many consumers you attach to them.
 6. **Pick a clean 2.4 GHz channel.** The radio is 2.4 GHz only, 1x1, 20 MHz. A
    link quality around 50/100 with retries costs frames; moving the camera or the
    AP helps more than any config tweak.
