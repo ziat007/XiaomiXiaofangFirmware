@@ -36,14 +36,16 @@ community/
 ├── revert.sh                 # restores the pre-patch files
 ├── files/
 │   ├── watchdog.sh           # installed to /etc/watchdog.sh by apply.sh
-│   └── udhcpd.conf           # installed to /etc/udhcpd.conf (AP fallback DHCP)
+│   ├── udhcpd.conf           # installed to /etc/udhcpd.conf (AP fallback DHCP)
+│   └── motiond.sh            # installed to /etc/motiond.sh (ISP motion daemon)
 ├── docs/
 │   ├── 01-wifi-client-mode.md
 │   ├── 02-performance.md
 │   ├── 03-rtsp-streams.md
 │   ├── 04-flash-backup.md
 │   ├── 05-service-cleanup.md
-│   └── 06-home-assistant.md  # camera entity, motion, dashboard, automation
+│   ├── 06-home-assistant.md  # camera entity, motion, dashboard, automation
+│   └── 07-motion-detection.md # on-device ISP motion detection (no binary)
 └── examples/
     ├── go2rtc/               # plugin-free browser viewing via go2rtc
     │   ├── compose.yaml

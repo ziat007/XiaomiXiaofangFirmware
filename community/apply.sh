@@ -206,10 +206,43 @@ if [ ! -s /etc/TZ ]; then
 fi
 
 # ---------------------------------------------------------------------------
+# 8b. on-device motion detection (ISP engine, no binary needed)
+# ---------------------------------------------------------------------------
+MOTIOND=/etc/motiond.sh
+BOA_CONF=/etc/boa/boa.conf
+if [ -f "$HERE/files/motiond.sh" ]; then
+    [ -f "$MOTIOND.pre-xfcust" ] || [ -f "$MOTIOND" ] || true
+    [ -f "$MOTIOND" ] && [ ! -f "$MOTIOND.pre-xfcust" ] && cp -p "$MOTIOND" "$MOTIOND.pre-xfcust"
+    cp "$HERE/files/motiond.sh" "$MOTIOND"
+    chmod 755 "$MOTIOND"
+    log "installed $MOTIOND"
+else
+    log "motiond.sh not found in $HERE/files - skipping motion detection"
+fi
+
+# boa: serve /tmp/motion so HA can poll the on-device state
+if [ -f "$BOA_CONF" ]; then
+    [ -f "$BOA_CONF.pre-xfcust" ] || cp -p "$BOA_CONF" "$BOA_CONF.pre-xfcust"
+    grep -q '^Alias /motion ' "$BOA_CONF" || \
+        sed -i '/^Alias \/doc \/usr\/doc/a Alias /motion /tmp/motion' "$BOA_CONF"
+    log "boa alias /motion -> /tmp/motion ensured"
+fi
+
+# rc.local: create the state dir early (before boa starts) and start the daemon
+if ! grep -q 'mkdir -p /tmp/motion' "$RC_LOCAL"; then
+    sed -i '/^ifconfig lo up/a mkdir -p /tmp/motion' "$RC_LOCAL"
+fi
+if [ -f "$MOTIOND" ] && ! grep -q 'motiond.sh' "$RC_LOCAL"; then
+    sed -i '/^\/bin\/sonix-proj &/a /etc/motiond.sh > /dev/null 2>\&1 \&' "$RC_LOCAL"
+fi
+log "motiond wired into rc.local"
+
+# ---------------------------------------------------------------------------
 # 9. verify, then persist
 # ---------------------------------------------------------------------------
 sh -n "$RC_LOCAL" || die "rc.local failed syntax check - restore from $RC_LOCAL.pre-xfcust"
 sh -n "$WATCHDOG" || die "watchdog failed syntax check"
+[ -f "$MOTIOND" ] && (sh -n "$MOTIOND" || die "motiond.sh failed syntax check")
 log "syntax OK"
 
 killall crond 2>/dev/null

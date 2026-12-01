@@ -1,0 +1,68 @@
+# 07 — On-device motion detection (ISP engine)
+
+The camera's own motion daemon (`/usr/sbin/monitor_action`) is built for a different
+SoC and crashes with `Illegal instruction` on the SN98660AFG. But the **ISP motion
+detection engine** is exposed through `/proc/isp/md/` and works perfectly — no
+binary required.
+
+## How it works
+
+The Sonix ISP has 3 motion-detection windows (0, 1, 2), each with block reports,
+counts, thresholds and interrupt settings. They are readable as text files:
+
+```
+/proc/isp/md/enable              # 0x1 = enabled
+/proc/isp/md/window              # window geometry
+/proc/isp/md/0/block-reports     # 6 block values, 0x0 = no motion
+/proc/isp/md/0/counts            # motion counter
+/proc/isp/md/0/threshold        # sensitivity (0x10 default)
+```
+
+When motion occurs, `block-reports` contains non-zero values (e.g. `0x10000`).
+
+## What `apply.sh` installs
+
+- `/etc/motiond.sh` — a shell daemon that polls all 3 windows every second and
+  writes `/tmp/motion/state.json`:
+  ```json
+  {"motion":true,"ts":1796152861,"last_motion":1796152861}
+  ```
+  Motion stays `true` until 4 consecutive clean polls, then flips to `false`.
+- A boa alias `Alias /motion /tmp/motion` so the state is reachable at
+  `http://<camera>:8000/motion/state.json`.
+- rc.local starts the daemon on boot and creates `/tmp/motion` early (before boa).
+
+## Home Assistant integration
+
+Poll the on-device state with a REST binary sensor (see
+`community/examples/home-assistant/camera.yaml`):
+
+```yaml
+binary_sensor:
+  - platform: rest
+    name: Xiaofang motion (on-device)
+    resource: http://192.168.30.50:8000/motion/state.json
+    username: root
+    password: ismart12
+    value_template: "{{ value_json.motion }}"
+    device_class: motion
+    scan_interval: 2
+```
+
+This gives you a real motion sensor driven by the camera's hardware ISP, with no
+server-side processing.
+
+## Tuning
+
+- Sensitivity: `/proc/isp/md/0/threshold` (default `0x10`). Lower = more sensitive.
+  Write a new value: `echo 0x08 > /proc/isp/md/0/threshold`.
+- Window geometry: `/proc/isp/md/window` and `/proc/isp/md/0/block-masks`.
+- All three windows (0, 1, 2) are monitored; motion in any window triggers.
+
+## Limitations
+
+- The motion daemon runs as a shell loop (1 s polling, negligible CPU).
+- State is in tmpfs (`/tmp/motion`) — lost on reboot, recreated by the daemon.
+- No HTTP POST from the camera (wget has no `--post-data`), so HA must poll.
+path">
+C:\Users\Samuel\AppData\Local\Temp\opencode\xiaofang-fork\community\docs\07-motion-detection.md

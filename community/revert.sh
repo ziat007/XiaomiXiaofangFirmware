@@ -36,6 +36,13 @@ log "cron entries removed"
 [ -f "$WATCHDOG" ] && rm -f "$WATCHDOG" && log "removed $WATCHDOG"
 [ -f "$UDHCPD_CONF" ] && mv "$UDHCPD_CONF" "$UDHCPD_CONF.removed" && log "removed $UDHCPD_CONF"
 
+BOA_CONF=/etc/boa/boa.conf
+if [ -f "$BOA_CONF.pre-xfcust" ]; then
+    cp -p "$BOA_CONF.pre-xfcust" "$BOA_CONF"
+    log "restored $BOA_CONF"
+fi
+[ -f /etc/motiond.sh ] && rm -f /etc/motiond.sh && log "removed /etc/motiond.sh"
+
 killall crond 2>/dev/null
 crond 2>/dev/null
 sync

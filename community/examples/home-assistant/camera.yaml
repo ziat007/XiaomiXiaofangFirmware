@@ -8,13 +8,17 @@ camera:
     still_image_url: "http://192.168.60.37:1984/api/frame.jpeg?src=xiaofang"
     stream_source: "rtsp://192.168.60.37:8554/xiaofang"
 
-# Motion detection runs in HA on the camera's stream. The camera's own motion
-# daemon does not run on this SoC (see docs/06), so this is the recommended way.
+# On-device motion detection via the Sonix ISP engine (see docs/07).
+# The camera exposes /proc/isp/md/<n>/block-reports; motiond.sh polls them and
+# serves /tmp/motion/state.json over boa. HA polls it here.
 binary_sensor:
-  - platform: ffmpeg
-    name: Xiaofang motion
-    input: "-rtsp_transport tcp -i rtsp://192.168.60.37:8554/xiaofang"
-    # Tune to your scene; verify key names against your HA version's ffmpeg
-    # integration docs if motion never triggers.
+  - platform: rest
+    name: Xiaofang motion (on-device)
+    resource: http://192.168.30.50:8000/motion/state.json
+    username: root
+    password: ismart12
+    value_template: "{{ value_json.motion }}"
+    device_class: motion
+    scan_interval: 2
 path">
 C:\Users\Samuel\AppData\Local\Temp\opencode\xiaofang-fork\community\examples\home-assistant\camera.yaml
