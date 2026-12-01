@@ -162,7 +162,45 @@ launched to investigate further improvements for the GrumpyMeow firmware.
 - Disabled: inetd, http-tunneling-serv, getty ttyS0
 - Cloud apps: no outbound connections (firmware cloud-free)
 
-## 9. Research Sources
+## 10. yi-hack Issue #118 — Key Findings (Xiaofang 1080p)
+
+Source: https://github.com/fritz-smh/yi-hack/issues/118 (Jan 2017, 294 comments)
+
+### Stock firmware behavior
+- **iSC3S** (cloud streaming app) hogs `/dev/video0-2`. Commenting out `/usr/bin/iSC3S/iSC3S &` in `/etc/init.d/rcS` stops cloud streaming.
+- **Watchdog:** `/dev/watchdog` (snx_wdt.ko) reboots the board when iSC3S dies. Fix: `rmmod snx_wdt` (now applied to rc.local).
+- **WiFi:** iSC3S also starts WiFi. Need manual wpa_supplicant + udhcpc in rc.local if iSC3S is disabled.
+
+### SDK availability
+- **SN986 SDK found** on Baidu/Mega by "magnets110" (SN986_1.50_037a_20151022_1049 and SN986_1.60_QR_Scan_019a_20160606_0951).
+- Mega link: https://mega.nz/#!UpUmHDyJ!xGf7OvWNcRp-pXRxQ4e-Ze06WtnimWaB9rhF_ca5ibc (likely dead now).
+- Docker image `imdocked/sn98600-sdk` contains the full SDK.
+- SDK Programming Guide: Paragraph 9.1 describes "SONiX Galaxy Streaming Server" — a full RTSP server (RTP over RTSP over UDP/TCP/HTTP) that receives live encoded video from hardware codec.
+
+### snx_rtsp_server (Live555-based)
+- **Found in SDK** by samtap. Built and ran but **segfaulted** with: "Can find folder rc->rc_folder, default folder is /etc/rc"
+- Likely cause: missing config files in `/etc/rc/` (on GrumpyMeow, `/etc/rc` only has `rc.ini` rate-control config)
+- The SDK's snx_rtsp_server is a different RTSP implementation than sonix-proj (Live555 vs Sonix custom)
+- **May not have the frame-drop issue** that sonix-proj has
+
+### Galaxy Streaming Server (sonix-proj)
+- This IS the official SDK RTSP server (called "SONiX Galaxy Streaming Server" in docs)
+- Supports 1080p@15-30fps (hardware VPU, not limited by RTSP sender)
+- On stock firmware, iSC3S hogs /dev/video0-2; killing iSC3S frees the device for Galaxy Server
+- On GrumpyMeow, sonix-proj runs directly (no iSC3S), so device is already free
+- The ~6 fps issue is in sonix-proj's RTSP sender, not the encoder
+
+### Hardware variants
+- **Original:** MAC 34:CE:00, Sonix SN98660AFG, supports FIRMWARE_660R.bin
+- **1S:** MAC 78:11:DC, Ingenic T20 (MIPS), does NOT support FIRMWARE_660R.bin
+- Serial console: pins under ribbon cable (TX/RX/GND, 3.3V dropped)
+
+### Actionable items from this issue
+1. ✅ **rmmod snx_wdt** — disable watchdog reboot (applied to rc.local)
+2. 🔲 **Try snx_rtsp_server** — may need SDK + fix /etc/rc config. Could solve frame-drop issue.
+3. 🔲 **Try Docker SDK** — `imdocked/sn98600-sdk` has full SDK for building
+4. 🔲 **Check /etc/rc** — may need additional config files for snx_rtsp_server
+5. 🔲 **Serial console** — not needed (we have telnet), but available if needed
 
 - Sonix SDK & streaming agent: VPU capabilities, sonix-proj internals, snx_rtsp_server CLI flags, V4L2 SNX420 capture, SDK Docker image
 - Camera improvements agent: ISP parameter map, hardware OSD, digital zoom, audio, SD recording, hidden CGIs, ranked improvement suggestions
