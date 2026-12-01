@@ -1,0 +1,25 @@
+# go2rtc - plugin-free viewing of the Xiaofang camera
+#
+# Copy both files into a directory (e.g. /opt/stacks/go2rtc on a Docker host),
+# set CAMERA_IP below, then: docker compose up -d
+#
+# Web UI:      http://<docker-host>:1984/
+# Live view:   http://<docker-host>:1984/stream.html?src=xiaofang
+# HLS:         http://<docker-host>:1984/api/stream.m3u8?src=xiaofang
+# Snapshot:    http://<docker-host>:1984/api/frame.jpeg?src=xiaofang
+# RTSP again:  rtsp://<docker-host>:8554/xiaofang
+#
+# Why: the camera's own WebAdmin live view needs the dead VLC NPAPI plugin.
+# go2rtc pulls RTSP and re-serves it in formats every modern browser can play.
+
+services:
+  go2rtc:
+    image: alexxit/go2rtc:latest
+    container_name: go2rtc
+    restart: unless-stopped
+    # host networking keeps WebRTC (UDP) simple and avoids NAT headaches
+    network_mode: host
+    volumes:
+      - ./go2rtc.yaml:/config/go2rtc.yaml
+    environment:
+      - TZ=Europe/London

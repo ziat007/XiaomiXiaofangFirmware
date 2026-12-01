@@ -1,0 +1,23 @@
+api:
+  listen: ":1984"
+
+rtsp:
+  listen: ":8554"
+
+webrtc:
+  listen: ":8555"
+  candidates:
+    # Replace with the Docker host's LAN address - WebRTC needs a reachable IP.
+    - 192.168.1.10:8555
+
+streams:
+  # H.264 640x480 + PCM A-law. stream1 (720p) is broken in this firmware;
+  # see docs/03-rtsp-streams.md. Use ONE consumer at a time for best frame rate.
+  xiaofang: rtsp://CAMERA_IP:554/media/stream2
+
+  # MJPEG 640x480. Cheaper for snapshots, expensive for continuous viewing
+  # (it is a third encoder on the same SoC) - enable only if you need it.
+  # xiaofang_mjpeg: rtsp://CAMERA_IP:554/media/stream3
+
+log:
+  level: info
