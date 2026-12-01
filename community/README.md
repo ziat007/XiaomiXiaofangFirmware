@@ -1,4 +1,4 @@
-# Community add-ons: WiFi client mode, NTP, watchdog, service cleanup
+# Community add-ons: WiFi client mode, NTP, watchdog, service cleanup, performance, Home Assistant
 
 Runtime toolkit for **GrumpyMeow / XiaomiXiaofangFirmware** (the Sonix SDK 1.60 build).
 
@@ -42,11 +42,15 @@ community/
 │   ├── 02-performance.md
 │   ├── 03-rtsp-streams.md
 │   ├── 04-flash-backup.md
-│   └── 05-service-cleanup.md
+│   ├── 05-service-cleanup.md
+│   └── 06-home-assistant.md  # camera entity, motion, dashboard, automation
 └── examples/
-    └── go2rtc/               # plugin-free browser viewing via go2rtc
-        ├── compose.yaml
-        └── go2rtc.yaml
+    ├── go2rtc/               # plugin-free browser viewing via go2rtc
+    │   ├── compose.yaml
+    │   └── go2rtc.yaml
+    └── home-assistant/       # camera + motion + dashboard YAML
+        ├── camera.yaml
+        └── dashboard.yaml
 ```
 
 ## Usage

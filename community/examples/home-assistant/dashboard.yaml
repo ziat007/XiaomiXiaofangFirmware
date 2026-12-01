@@ -1,0 +1,8 @@
+# Lovelace card (paste into a dashboard view)
+type: picture-glance
+title: Xiaofang
+camera_image: camera.xiaofang
+camera_view: live
+entities:
+  - binary_sensor.xiaofang_motion
+aspect_ratio: "4:3"
