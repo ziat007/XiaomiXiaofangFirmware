@@ -43,6 +43,7 @@ if [ -f "$BOA_CONF.pre-xfcust" ]; then
 fi
 [ -f /etc/motiond.sh ] && rm -f /etc/motiond.sh && log "removed /etc/motiond.sh"
 [ -f /etc/nightmode.sh ] && rm -f /etc/nightmode.sh && log "removed /etc/nightmode.sh"
+[ -f /etc/setmask.sh ] && rm -f /etc/setmask.sh && log "removed /etc/setmask.sh"
 # also drop the nightmode cron line
 for f in "$CRON_BOOT" "$CRON_LIVE"; do
     [ -f "$f" ] || continue

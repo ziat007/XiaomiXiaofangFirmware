@@ -38,7 +38,8 @@ community/
 │   ├── watchdog.sh           # installed to /etc/watchdog.sh by apply.sh
 │   ├── udhcpd.conf           # installed to /etc/udhcpd.conf (AP fallback DHCP)
 │   ├── motiond.sh            # installed to /etc/motiond.sh (ISP motion daemon)
-│   └── nightmode.sh          # installed to /etc/nightmode.sh (ISP day/night profiles)
+│   ├── nightmode.sh          # installed to /etc/nightmode.sh (ISP day/night profiles, v3)
+│   └── setmask.sh            # privacy mask helper (on/off/status)
 ├── docs/
 │   ├── 01-wifi-client-mode.md
 │   ├── 02-performance.md

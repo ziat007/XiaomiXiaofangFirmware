@@ -16,6 +16,7 @@ while true; do
   if echo "$all" | grep -qE "0x[1-9a-fA-F]"; then
     last=$ts
     echo {"motion":true,"ts":$ts,"last_motion":$last} > "$STATE_DIR/state.json"
+    (wget -q -O "$STATE_DIR/snap_$ts.jpg" "http://192.168.60.37:1984/api/frame.jpeg?src=xiaofang" 2>/dev/null && ls -t "$STATE_DIR"/snap_*.jpg 2>/dev/null | tail -n +6 | xargs rm -f 2>/dev/null) &
     clear=0
   else
     clear=$((clear + 1))

@@ -262,12 +262,26 @@ fi
 log "nightmode wired into rc.local and cron"
 
 # ---------------------------------------------------------------------------
+# 8d. privacy mask helper (optional, on-demand)
+# ---------------------------------------------------------------------------
+SETMASK=/etc/setmask.sh
+if [ -f "$HERE/files/setmask.sh" ]; then
+    [ -f "$SETMASK" ] && [ ! -f "$SETMASK.pre-xfcust" ] && cp -p "$SETMASK" "$SETMASK.pre-xfcust"
+    cp "$HERE/files/setmask.sh" "$SETMASK"
+    chmod 755 "$SETMASK"
+    log "installed $SETMASK (use: setmask.sh on <color> <m1>..<m6> | off | status)"
+else
+    log "setmask.sh not found in $HERE/files - skipping privacy mask helper"
+fi
+
+# ---------------------------------------------------------------------------
 # 9. verify, then persist
 # ---------------------------------------------------------------------------
 sh -n "$RC_LOCAL" || die "rc.local failed syntax check - restore from $RC_LOCAL.pre-xfcust"
 sh -n "$WATCHDOG" || die "watchdog failed syntax check"
 [ -f "$MOTIOND" ] && (sh -n "$MOTIOND" || die "motiond.sh failed syntax check")
 [ -f "$NIGHTMODE" ] && (sh -n "$NIGHTMODE" || die "nightmode.sh failed syntax check")
+[ -f "$SETMASK" ] && (sh -n "$SETMASK" || die "setmask.sh failed syntax check")
 log "syntax OK"
 
 killall crond 2>/dev/null

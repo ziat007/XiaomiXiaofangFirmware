@@ -1,5 +1,5 @@
 #!/bin/sh
-# On-device day/night ISP profile switching (v2: NR3D + DRC tuning).
+# On-device day/night ISP profile switching (v3: NR3D + DRC + AE tuning).
 # imagesetting.cgi crashes on this SoC, so ISP params applied via /proc/isp.
 
 hour=$(date +%H)
@@ -11,7 +11,7 @@ if [ "$hour" -ge 6 ] && [ "$hour" -le 15 ]; then is_day=1; fi
 if [ "$hour" -eq 16 ] || [ "$hour" -eq 17 ]; then is_twilight=1; fi
 
 if [ "$is_day" -eq 1 ]; then
-  # DAY profile
+  # DAY profile (AE on, auto exposure)
   echo 0x20 > /proc/isp/filter/contrast
   echo 3 > /proc/isp/filter/sharpness
   echo 0x40 > /proc/isp/filter/saturation
@@ -19,6 +19,9 @@ if [ "$is_day" -eq 1 ]; then
   echo 0x0 > /proc/isp/filter/hue
   echo 0x64 > /proc/isp/filter/gamma
   echo 0x1 > /proc/isp/awb/enable
+  echo 0x1 > /proc/isp/ae/enable
+  echo 0x7a120 > /proc/isp/ae/exp_time
+  echo 0x1200 > /proc/isp/ae/gain
   echo 8 > /proc/isp/ae/min_fps
   echo 0x2 > /proc/isp/nr3d/intensity
   echo 0x10 > /proc/isp/drc/intensity
@@ -31,11 +34,14 @@ elif [ "$is_twilight" -eq 1 ]; then
   echo 0x0 > /proc/isp/filter/hue
   echo 0x64 > /proc/isp/filter/gamma
   echo 0x1 > /proc/isp/awb/enable
+  echo 0x1 > /proc/isp/ae/enable
+  echo 0x90000 > /proc/isp/ae/exp_time
+  echo 0x1200 > /proc/isp/ae/gain
   echo 6 > /proc/isp/ae/min_fps
   echo 0x3 > /proc/isp/nr3d/intensity
   echo 0x10 > /proc/isp/drc/intensity
 else
-  # NIGHT profile (IR-optimized)
+  # NIGHT profile (IR-optimized, AE off, fixed exposure)
   echo 0x28 > /proc/isp/filter/contrast
   echo 4 > /proc/isp/filter/sharpness
   echo 0x14 > /proc/isp/filter/saturation
@@ -43,8 +49,11 @@ else
   echo 0x0 > /proc/isp/filter/hue
   echo 0x64 > /proc/isp/filter/gamma
   echo 0x0 > /proc/isp/awb/enable
+  echo 0x0 > /proc/isp/ae/enable
+  echo 0x100000 > /proc/isp/ae/exp_time
+  echo 0x1200 > /proc/isp/ae/gain
   echo 5 > /proc/isp/ae/min_fps
   echo 0x6 > /proc/isp/nr3d/intensity
-  echo 0x14 > /proc/isp/drc/intensity
+  echo 0x10 > /proc/isp/drc/intensity
 fi
 logger -t nightmode "applied profile for hour $hour" 2>/dev/null

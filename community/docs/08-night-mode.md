@@ -11,11 +11,11 @@ hardware switch.
 `/proc/isp/` exposes the ISP parameters as writable files. `/etc/nightmode.sh`
 applies a profile based on the current hour:
 
-| Hours | Profile | AWB | Saturation | Brightness | Contrast | Sharpness | min_fps | NR3D | DRC |
-|---|---|---|---|---|---|---|---|---|---|
-| 6–15 | Day | on | 0x40 (64) | 0x40 (64) | 0x20 (32) | 3 | 8 | 0x2 | 0x10 |
-| 16–17 | Twilight | on | 0x30 (48) | 0x48 (72) | 0x24 (36) | 3 | 6 | 0x3 | 0x10 |
-| 0–5, 18–23 | Night (IR-optimized) | off | 0x14 (20) | 0x48 (72) | 0x28 (40) | 4 | 5 | 0x6 | 0x10 |
+| Hours | Profile | AWB | AE | Saturation | Brightness | Contrast | Sharpness | min_fps | NR3D | DRC |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 6–15 | Day | on | on (exp 0x7a120, gain 0x780) | 0x40 (64) | 0x40 (64) | 0x20 (32) | 3 | 8 | 0x2 | 0x10 |
+| 16–17 | Twilight | on | on (exp 0x7a120, gain 0x1200) | 0x30 (48) | 0x48 (72) | 0x24 (36) | 3 | 6 | 0x3 | 0x10 |
+| 0–5, 18–23 | Night (IR-optimized) | off | off (fixed exp 0x100000, gain 0x1200) | 0x14 (20) | 0x48 (72) | 0x28 (40) | 4 | 5 | 0x6 | 0x10 |
 
 Night profile: AWB off (prevents IR color tint), low saturation (IR is near-monochrome),
 higher brightness/contrast/sharpness, lower min_fps (longer exposure for dark scenes).
@@ -40,8 +40,17 @@ enabled and configured from the shell without the (crashing) `private_mask.cgi`:
 
     echo 1 > /proc/isp/pm/enable
     echo 0x000000 > /proc/isp/pm/color
-    # mask geometry is ISP-specific; use WebAdmin's Private Mask editor first, then
-    # read back /proc/isp/pm/mask to capture the value.
+    echo "0x... 0x... 0x... 0x... 0x... 0x..." > /proc/isp/pm/mask
+
+A helper script is provided at `community/files/setmask.sh`:
+
+    setmask.sh on 0x000000 0x... 0x... 0x... 0x... 0x... 0x...
+    setmask.sh off
+    setmask.sh status
+
+Mask geometry is ISP-specific (6 hex ints = 3 regions x 2 coords). Use WebAdmin's
+Private Mask editor first, then read back `/proc/isp/pm/mask` to capture the value,
+then replicate via `setmask.sh`.
 
 ## Limitations
 
