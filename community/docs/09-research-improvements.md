@@ -210,6 +210,36 @@ Source: https://github.com/fritz-smh/yi-hack/issues/118 (Jan 2017, 294 comments)
 
 ## 11. Galaxy Server Tuning — Applied and Measured
 
+## 12. Alternative Streaming Approaches (research agent findings)
+
+### Fastest win (no code): MJPEG quality tuning
+- Raise `qp` from 60 → 200 in `asic_sources.xml` video3 (level 5 of `MjpegQualityLevel`)
+- FPS stays on the 20 fps `2_j` channel, bandwidth drops sharply
+- Current qp 60 = 7.6 KB/frame; qp 200 = much smaller
+
+### Best current quality
+- Keep go2rtc's `xiaofang` stream — host-transcoded H.264 640×480 @ 20 fps (already working)
+- WebRTC works on that H.264 stream, not on MJPEG
+
+### Hardware path: USB gadget UVC mode
+- `/etc/usbd_uvc_descriptors.conf` exists, `snx_udc` loaded, class_mode currently `hid`
+- Could give 1080p30 but needs physical USB cable and reconfig
+- Not explored further
+
+### Medium/low paths
+- Tuning `/proc/codec/*/target_fps` + ISP fps
+- Cross-compiling V4L2 capture tool for raw SNX420
+- Direct M2M encoder use — all need significant on-device experimentation
+
+### Not viable without SDK
+- Direct HTTP MJPEG from camera (boa only serves `/motion` snapshots; sonix-proj 8080 is ONVIF)
+- SNX420 decode (no ffmpeg pixfmt on camera)
+
+### Warning
+- Probing `snx_ez` crashed the camera — currently unreachable. Power-cycle before further on-device work.
+
+## 13. Research Sources (final)
+
 ### Config changes (applied, persisted on jffs2)
 
 **asic_sources.xml (tuned):**
