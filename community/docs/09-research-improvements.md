@@ -210,6 +210,29 @@ Source: https://github.com/fritz-smh/yi-hack/issues/118 (Jan 2017, 294 comments)
 
 ## 11. Galaxy Server Tuning — Applied and Measured
 
+### Config changes applied (then reverted to original)
+**asic_sources.xml (tuned):** fps 25→20, bitrate 3.1M→2M, qp 25→28, buf_cnt 2→3, video2 disabled
+**rc.ini (tuned):** md_cnt_en=1→0, md_max_fps=8→20, rc_delta_qp 8→4, rc_up 6→3, rc_rate 50→30, rc_min_qp 0→12, iframe_upbound 0→200000, md_cnt_bps 768k→512k, md_cnt_bps2 128k→96k, md_cnt_lowbound 32k→64k
+
+### Results
+| Stream | Pre-tune | Tuned | Post-revert |
+|--------|----------|-------|-------------|
+| 1080p H.264 | ~6 fps | ~10 fps | ~10 fps |
+| MJPEG 640×480 | ~20 fps | ~10 fps | ~10 fps |
+
+- 1080p improved from ~6 to ~10 fps with tuning
+- MJPEG regressed from ~20 to ~10 fps (shared encoder resources)
+- Tuning changes (qp 28, bitrate 2M, buf_cnt 3) improved 1080p but hurt MJPEG
+- Reverted to original config (fps=25, bitrate=3.1M, qp=25, buf_cnt=2, video2 enabled)
+
+### Key insight
+The encoder produces 20 fps for both streams, but the RTSP sender delivers only ~10 fps. This is consistent with sonix-proj's sender dropping ~50% of frames. The tuning improved 1080p slightly but the fundamental issue (sender drop) remains.
+
+### Current config (reverted to original 1080p)
+- asic_sources.xml: fps=25, bitrate=3145728 (3.1M), qp=25, buf_cnt=2, video2 enabled
+- rc.ini: original (md_cnt_en=1, md_max_fps=8, rc_delta_qp=8, rc_min_qp=0, iframe_upbound=0)
+- Backups: asic_sources.xml.pre-tune, rc.ini.pre-tune
+
 ## 12. Alternative Streaming Approaches (research agent findings)
 
 ### Fastest win (no code): MJPEG quality tuning
