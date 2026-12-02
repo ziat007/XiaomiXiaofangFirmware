@@ -206,4 +206,39 @@ Source: https://github.com/fritz-smh/yi-hack/issues/118 (Jan 2017, 294 comments)
 - Camera improvements agent: ISP parameter map, hardware OSD, digital zoom, audio, SD recording, hidden CGIs, ranked improvement suggestions
 - HA integration agent: go2rtc setup, Generic Camera config, REST motion polling, FFmpeg fallback, two-way audio, dashboard cards, Frigate optional
 - SDK tarball: NOT found on system. Docker image `imdocked/sn98600-sdk` available.
-- yi-hack issue #118: Different camera (Yi), not applicable.
+- yi-hack issue #118: IS applicable (Sonix SN98660AFG). SDK found on Baidu/Mega. Galaxy Streaming Server = sonix-proj. snx_rtsp_server segfaults due to missing /etc/rc config. rmmod snx_wdt disables watchdog reboot. Full findings in section 10.
+
+## 11. Galaxy Server Tuning — Applied and Measured
+
+### Config changes (applied, persisted on jffs2)
+
+**asic_sources.xml (tuned):**
+- video1 (1080p): fps 25→20, bitrate 3145728→2097152 (2Mbps), qp 25→28, buf_cnt 2→3
+- video2 (640x480 H.264): disabled="0"→"1" (disabled to free resources)
+- video3 (MJPEG 640x480): fps 25→20, kept enabled (go2rtc 20fps transcode)
+
+**rc.ini (tuned):**
+- md_cnt_en=1→0 (disable motion-count bitrate spikes)
+- md_max_fps=8→20
+- rc_up=6→3, rc_rate=50→30, rc_delta_qp=8→4, rc_min_qp=0→12
+- iframe_upbound=0→200000
+- md_cnt_bps=768000→512000, md_cnt_bps2=128000→96000, md_cnt_lowbound=32000→64000
+
+### Results
+- stream1 (1080p H.264): 152 frames/15s = ~10 fps (up from ~6 fps). Encoder: "Real fps = 10" then "Real fps = 5" alternating (~7.5 avg).
+- stream3 (MJPEG 640x480): 150 packets/15s = 10 fps (DOWN from 20 fps pre-tune). Regression likely from rc.ini tuning.
+- stream2 (640x480 H.264): Now audio-only (video2 disabled). Expected.
+
+### Camera crash
+- A `find /` command exhausted resources on the 36 MB RAM device.
+- Camera unresponsive (no ping, no telnet). rmmod snx_wdt was applied (no hardware watchdog reboot).
+- User must power cycle (unplug, wait 5s, plug back in).
+- After reboot, tuned config should be active (persisted on jffs2). Need to verify and re-measure.
+- The rc.ini tuning likely caused MJPEG regression. May need to revert rc.ini to original while keeping asic_sources.xml tuning.
+
+### Next steps
+1. Power cycle the camera
+2. Verify config (md5, ports, services)
+3. Re-measure stream1 and stream3
+4. If MJPEG still regressed, revert rc.ini to `.pre-tune` backup
+5. If 1080p improved but MJPEG regressed, consider separate rc.ini profiles
