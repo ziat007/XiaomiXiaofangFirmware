@@ -18,6 +18,12 @@ Everything here was developed and tested on real hardware:
 > with a client-mode block **plus an automatic fallback to AP mode**, so the camera
 > stays reachable even if it cannot join your network.
 
+> **Never restart the video pipeline in place.** Killing the running stream server
+> and starting another one can leave the encoder unusable and hang the whole SoC —
+> every port stops answering and only cutting power recovers it. Change settings by
+> editing `stream.conf` and rebooting. Details and reproduction steps in
+> `docs/10-snx-rtsp-server.md`, section 7.
+
 ## Why these changes
 
 | Problem | Fix |
@@ -27,6 +33,7 @@ Everything here was developed and tested on real hardware:
 | Clock resets to 1970 on every boot (no RTC), breaking recording timestamps | `ntpdate` on boot + cron |
 | Camera hangs randomly (issue #38) | `watchdog.sh` reboots after 3 failed pings to the gateway |
 | Cloud/telemetry processes still start | `inetd`, `http-tunneling-serv`, `twowayaudio`, serial `getty` disabled |
+| `sonix-proj` drops 50-70% of the frames it encodes; 720p emits a corrupt SPS | `stream-main.sh` + `snx_rtsp_server` (Live555): real 720p, up to ~18 fps at 480p — see `docs/10-snx-rtsp-server.md` |
 
 ## Files
 
@@ -39,7 +46,9 @@ community/
 │   ├── udhcpd.conf           # installed to /etc/udhcpd.conf (AP fallback DHCP)
 │   ├── motiond.sh            # installed to /etc/motiond.sh (ISP motion daemon)
 │   ├── nightmode.sh          # installed to /etc/nightmode.sh (ISP day/night profiles, v3)
-│   └── setmask.sh            # privacy mask helper (on/off/status)
+│   ├── setmask.sh            # privacy mask helper (on/off/status)
+│   ├── stream-main.sh        # boot launcher: snx_rtsp_server + watchdog + fallback
+│   └── install-stream.sh     # one-shot installer, rewrites rc.local (backs it up)
 ├── docs/
 │   ├── 01-wifi-client-mode.md
 │   ├── 02-performance.md
@@ -48,7 +57,9 @@ community/
 │   ├── 05-service-cleanup.md
 │   ├── 06-home-assistant.md  # camera entity, motion, dashboard, automation
 │   ├── 07-motion-detection.md # on-device ISP motion detection (no binary)
-│   └── 08-night-mode.md       # ISP day/night profiles via /proc/isp
+│   ├── 08-night-mode.md       # ISP day/night profiles via /proc/isp
+│   ├── 09-research-improvements.md # full research log, 13 sections
+│   └── 10-snx-rtsp-server.md  # replace sonix-proj: real 720p, and the lockup warning
 └── examples/
     ├── go2rtc/               # plugin-free browser viewing via go2rtc
     │   ├── compose.yaml
