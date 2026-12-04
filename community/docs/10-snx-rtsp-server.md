@@ -85,7 +85,7 @@ for 30 minutes**, straight past a dozen cron ticks:
 
 | Config | Delivered |
 |---|---|
-| 1280x720, `-F 25 -i 25 -b 2048 -Q 5`, watchdog fixed | **403 frames / 20.2 s = 20 fps** at t=60, 180, 300, 600, 900, 1200, 1500 and 1800 s |
+| 1280x720, `-F 25 -i 25 -b 2048 -Q 5`, watchdog fixed | **403 frames / 20.2 s = 20 fps** at t=60, 180, 300, 600, 900, 1500 and 1800 s of a 30-minute soak (one mark at t=1200 reported 402 frames but took 25.1 s because the probe waited 5 s longer for an IDR - still 20 fps of actual video) |
 
 The 16.9 fps figure above was real, but it was taken while a competing
 `sonix-proj` had already been spawned by cron and was fighting for the codec -
