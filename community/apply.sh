@@ -61,8 +61,8 @@ if ! grep -q 'ssid=' "$WPA_CONF"; then
     die "$WPA_CONF has a network block but no ssid= - refusing to continue"
 fi
 
-command -v wpa_supplicant >/dev/null 2>&1 || die "wpa_supplicant not found"
-command -v udhcpc >/dev/null 2>&1 || die "udhcpc not found"
+which wpa_supplicant >/dev/null 2>&1 || die "wpa_supplicant not found"
+which udhcpc >/dev/null 2>&1 || die "udhcpc not found"
 
 # ---------------------------------------------------------------------------
 # 1. back up what we touch

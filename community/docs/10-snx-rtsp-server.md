@@ -69,6 +69,19 @@ ffprobe packet counts over ~20 s, camera to a Linux host over RTSP/TCP:
 | 640x480, `-F 30 -b 1500 -Q 5` | 10-16 fps (noisy) |
 | 640x480, `-F 30 -i 30 -Q 20 -b 1500` | **17-18 fps** |
 
+Re-measured after a clean reflash and with `-i 25` set from boot (45 s capture,
+direct from the camera, no relay in the path):
+
+| Config | Delivered |
+|---|---|
+| 1280x720, `-F 25 -i 25 -b 2048 -Q 5` | 764 frames / 45.2 s = **16.9 fps** |
+
+Same stream through go2rtc (`rtsp://dockge:8554/xiaofang`, pure relay, no
+transcode) reports `h264, High, 1280, 720` - so the relay adds no cost.
+
+The earlier 12.9 fps figure was taken with `-i` left at the value the old profile
+used; setting `-i` equal to `-F` at boot is worth ~4 fps on its own.
+
 Two knobs do the heavy lifting:
 
 * **`-i 30`** - the ISP fps default of 30 combined with an encoder fps of 30 is
@@ -80,8 +93,10 @@ Startup latency to first frame is **5-6 s** because the client waits for an IDR.
 That is normal, not a hang.
 
 Recommended profile: **1280x720 @ 25 fps, `-b 2048 -Q 5 -i 25`** - best
-quality/smoothness trade-off, and it is the resolution stock firmware could never
-produce. Use 640x480 with `-Q 20` if you want ~18 fps.
+quality/smoothness trade-off at ~17 fps, and it is the resolution stock firmware
+could never produce. Use 640x480 with `-Q 20` if you want ~18 fps at lower
+resolution. Always set `-i` equal to `-F`; do not leave it at the default when
+you lower the frame rate.
 
 ## 5. Building it
 
@@ -229,25 +244,37 @@ encoder is left in an unusable state".
 * If the camera stops answering on every port at once, stop troubleshooting over
   the network. It needs a power cycle; no amount of waiting helps.
 
-## 8. Hardware watchdog
+## 8. Hardware watchdog - do not feed it from a shell loop
 
-`/dev/watchdog` exists (`snx_wdt`, 10 s margin) and stock `rc.local` *removes*
-the module to stop the camera rebooting when `sonix-proj` crashes. That trade is
-backwards for this project: a hang that reboots is far better than a hang that
-needs a ladder.
+`/dev/watchdog` exists (`snx_wdt`, 10 s margin). Stock `rc.local` *removes* the
+module (`rmmod snx_wdt`) for a reason.
 
-`stream-main.sh` therefore:
+**An earlier version of this project fed the watchdog from a shell loop:**
 
-* starts a feeder - `while :; do echo -n u > /dev/watchdog || exit 0; sleep 2; done &`
-* leaves `snx_wdt` loaded (the installer comments out the `rmmod`)
+```sh
+( while :; do echo -n u > /dev/watchdog 2>/dev/null || exit 0; sleep 2; done ) &
+```
 
-Combined with the boot-loop guard, an unstable `snx_rtsp_server` becomes: hang ->
-watchdog reboot -> `.attempt` present without `.stable` -> **safe mode**, stock
-`sonix-proj` starts. The camera stays reachable and you can fix the config from
-the SD card.
+This **bricked the camera and needed an SD reflash.** The driver arms the timer
+when the device is opened and resets the SoC if it is closed without the
+magic-close sequence. `echo -n u > /dev/watchdog` opens and closes the device on
+every iteration, so instead of petting the timer the loop forced a reset roughly
+every two seconds. The board died inside `rc.local`, long before the WiFi block,
+so it never joined the network and never fell back to AP mode - and because the
+feeder started *before* the boot-loop guard, the guard could never save it.
 
-Set `WATCHDOG=0` in `stream.conf` to disable this, but then a hang means physical
-access again.
+Consequences that are now baked into `stream-main.sh` and `install-stream.sh`:
+
+* `WATCHDOG=0` is the default and the code never opens `/dev/watchdog`.
+* `install-stream.sh` leaves `rmmod snx_wdt` in `rc.local` untouched.
+* If you ever do want the watchdog, keep **one** fd open for the lifetime of the
+  feeder - `exec 3>/dev/watchdog` then `printf u >&3` - never reopen per write,
+  and always `printf V >&3` (magic close) before exiting.
+
+The boot-loop guard (`.attempt` without `.stable` -> safe mode -> stock server)
+still exists and works; it just is not backed by a watchdog. A hung pipeline
+therefore needs physical access. That is the correct trade: a camera that hangs
+is recoverable, a camera that reset-loops is not.
 
 ## 9. What is still unknown
 

@@ -24,6 +24,15 @@ Everything here was developed and tested on real hardware:
 > editing `stream.conf` and rebooting. Details and reproduction steps in
 > `docs/10-snx-rtsp-server.md`, section 7.
 
+> **Do not feed `/dev/watchdog` from a shell loop.** The obvious
+> `while :; do echo -n u > /dev/watchdog; sleep 2; done` opens and closes the
+> device on every write, and the `snx_wdt` driver resets the SoC when the device
+> is closed without the magic sequence - the camera reset-loops inside `rc.local`
+> and never reaches the network. That happened here on 2026-12-04 and required an
+> SD reflash. `stream-main.sh` ships with `WATCHDOG=0` and never touches the
+> device; if you must use it, hold one fd open. See
+> `docs/11-recovery-and-reflash.md`.
+
 ## Why these changes
 
 | Problem | Fix |
@@ -60,6 +69,7 @@ community/
 │   ├── 08-night-mode.md       # ISP day/night profiles via /proc/isp
 │   ├── 09-research-improvements.md # full research log, 13 sections
 │   └── 10-snx-rtsp-server.md  # replace sonix-proj: real 720p, and the lockup warning
+    └── 11-recovery-and-reflash.md # reflash runbook: when the camera will not boot
 └── examples/
     ├── go2rtc/               # plugin-free browser viewing via go2rtc
     │   ├── compose.yaml
