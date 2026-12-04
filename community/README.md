@@ -40,7 +40,7 @@ Everything here was developed and tested on real hardware:
 | Camera never joins your WiFi (issue #42) | `apply.sh` rewrites the `rc.local` tail: managed mode + `wpa_supplicant` + `udhcpc`, AP fallback after 8 s |
 | AP fallback gives no DHCP lease (needs a static IP on your laptop) | `/etc/udhcpd.conf` did not exist in v0.002 — one is installed |
 | Clock resets to 1970 on every boot (no RTC), breaking recording timestamps | `ntpdate` on boot + cron |
-| Camera hangs randomly (issue #38) | `watchdog.sh` reboots after 3 failed pings to the gateway |
+| Camera hangs randomly (issue #38) | `watchdog.sh` reboots after 3 failed pings to the gateway, and supervises whichever RTSP server is running without ever cross-starting the other |
 | Cloud/telemetry processes still start | `inetd`, `http-tunneling-serv`, `twowayaudio`, serial `getty` disabled |
 | `sonix-proj` drops 50-70% of the frames it encodes; 720p emits a corrupt SPS | `stream-main.sh` + `snx_rtsp_server` (Live555): real 720p, up to ~18 fps at 480p — see `docs/10-snx-rtsp-server.md` |
 

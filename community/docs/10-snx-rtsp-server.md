@@ -244,6 +244,46 @@ encoder is left in an unusable state".
 * If the camera stops answering on every port at once, stop troubleshooting over
   the network. It needs a power cycle; no amount of waiting helps.
 
+### The stock watchdog steals the codec back
+
+`apply.sh` installs `/etc/watchdog.sh` and the cron entry
+`*/5 * * * * /bin/sh /etc/watchdog.sh`. The stock script only knows about
+`sonix-proj`:
+
+```sh
+if ! ps | grep -q "[s]onix-proj"; then
+  logger -t watchdog "sonix-proj not running, restarting"
+  /bin/sonix-proj > /tmp/sp.log 2>&1 &
+fi
+```
+
+With `snx_rtsp_server` running, `sonix-proj` is by definition not running, so
+**five minutes after every boot cron starts the stock server on top of the live
+one.** Both processes keep running and both answer RTSP, but the encoder only
+feeds whoever grabbed it: snx carries on serving audio and an empty video track,
+while `/tmp/sp.log` fills with `snapshot got error resolution: 0x0`.
+
+The symptom is nasty because it looks like a random stall: the stream is fine
+for a few minutes after a reboot, then video silently stops while RTSP control,
+audio and the web UI all keep working. It is what made the first measurement
+runs look flaky - 17 fps on one run, 0 fps on the next, with nothing changed.
+
+The shipped `watchdog.sh` supervises both servers and never cross-starts:
+
+* `snx_rtsp_server` running -> do nothing
+* `sonix-proj` running -> do nothing
+* neither running, `stream-main.sh` installed, no `DISABLE_SNX`, uptime > 240 s
+  -> `sync; reboot` (the codec is wedged; only a reboot clears it)
+* otherwise (early boot, or a stock-only setup) -> start `sonix-proj`
+
+The uptime gate prevents a reboot loop if the server crashes immediately at
+boot; `stream-main.sh`'s own `.attempt`/`.stable` guard then falls back to the
+stock server on the next boot.
+
+**If you install the RTSP server by hand, patch `/etc/watchdog.sh` first.**
+Leaving the stock version in place guarantees the video dies five minutes after
+every boot.
+
 ## 8. Hardware watchdog - do not feed it from a shell loop
 
 `/dev/watchdog` exists (`snx_wdt`, 10 s margin). Stock `rc.local` *removes* the

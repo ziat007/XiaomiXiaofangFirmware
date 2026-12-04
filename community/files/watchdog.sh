@@ -1,16 +1,36 @@
 #!/bin/sh
-# Gateway watchdog + sonix-proj crash recovery
+# Gateway watchdog + RTSP server supervision
 GW="${GW:-192.168.1.1}"
 FAILFILE=/var/run/netfail
-# Restart sonix-proj if it died (keeps RTSP up)
-if ! ps | grep -q "[s]onix-proj"; then
+DEPLOY=/media/mmcblk0p1/deploy
+
+# --- RTSP server supervision ------------------------------------------------
+# /etc/stream-main.sh owns the video pipeline. snx_rtsp_server and sonix-proj
+# cannot share the codec: whichever starts second leaves the encoder with no
+# frames, and the first one keeps answering RTSP with an empty stream.
+# So only supervise - never cross-start one while the other is running.
+if ps | grep -q "[s]nx_rtsp_server"; then
+  : # snx_rtsp_server owns the codec, nothing to do
+elif ps | grep -q "[s]onix-proj"; then
+  : # stock server running, nothing to do
+elif [ -x /etc/stream-main.sh ] && [ ! -f "$DEPLOY/DISABLE_SNX" ] \
+     && [ "$(cut -d. -f1 /proc/uptime)" -gt 240 ]; then
+  # snx_rtsp_server is gone and the camera has been up a while: the codec is
+  # almost certainly wedged. Only a clean reboot clears that.
+  logger -t watchdog "snx_rtsp_server gone, rebooting to recover stream"
+  sync
+  reboot
+else
   logger -t watchdog "sonix-proj not running, restarting"
   /bin/sonix-proj > /tmp/sp.log 2>&1 &
 fi
+
+# --- Gateway watchdog -------------------------------------------------------
 if ping -c 2 -W 3 "$GW" >/dev/null 2>&1; then
   rm -f "$FAILFILE"
   exit 0
 fi
+
 n=0
 [ -f "$FAILFILE" ] && n=$(cat "$FAILFILE" 2>/dev/null)
 n=$((n + 1))
