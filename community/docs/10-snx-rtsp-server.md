@@ -79,6 +79,19 @@ direct from the camera, no relay in the path):
 Same stream through go2rtc (`rtsp://dockge:8554/xiaofang`, pure relay, no
 transcode) reports `h264, High, 1280, 720` - so the relay adds no cost.
 
+Then, once the stock watchdog was stopped from starting `sonix-proj` on top of
+the live server (section 7), the same profile measured **19.9-20.0 fps sustained
+for 30 minutes**, straight past a dozen cron ticks:
+
+| Config | Delivered |
+|---|---|
+| 1280x720, `-F 25 -i 25 -b 2048 -Q 5`, watchdog fixed | **403 frames / 20.2 s = 20 fps** at t=60, 180, 300, 600, 900, 1200, 1500 and 1800 s |
+
+The 16.9 fps figure above was real, but it was taken while a competing
+`sonix-proj` had already been spawned by cron and was fighting for the codec -
+which is also why it decayed to 0 fps a few minutes later. **20 fps is the honest
+number for 720p on this hardware.**
+
 The earlier 12.9 fps figure was taken with `-i` left at the value the old profile
 used; setting `-i` equal to `-F` at boot is worth ~4 fps on its own.
 
