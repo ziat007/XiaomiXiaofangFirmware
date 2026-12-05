@@ -38,24 +38,40 @@ Edit `/etc/nightmode.sh` and adjust the hex values (contrast 0x00–0x40, satura
 brightness 0x00–0x7f, sharpness 0–6, hue 0x00–0xff, gamma 0x00–0xff, min_fps integer).
 Re-run `/bin/sh /etc/nightmode.sh` to apply immediately.
 
-## Privacy mask (bonus, same interface)
+## Privacy mask (decoded, with a helper)
 
-`/proc/isp/pm/` exposes `enable`, `mask`, `color` — the ISP privacy mask can be
-enabled and configured from the shell without the (crashing) `private_mask.cgi`:
+`/proc/isp/pm/` exposes `enable`, `mask` and `color` - the ISP privacy mask can be
+driven from the shell without the (crashing) `private_mask.cgi`.
 
-    echo 1 > /proc/isp/pm/enable
-    echo 0x000000 > /proc/isp/pm/color
-    echo "0x... 0x... 0x... 0x... 0x... 0x..." > /proc/isp/pm/mask
+The mask is **not** free-form coordinates: it is a 16x12 grid of cells (120x90 px
+each at 1080p) packed into six 32-bit words, row-major with the LSB first:
 
-A helper script is provided at `community/files/setmask.sh`:
+    word = row / 2
+    bit  = (row % 2) * 16 + col
 
-    setmask.sh on 0x000000 0x... 0x... 0x... 0x... 0x... 0x...
-    setmask.sh off
+So `mask = 0x1 0x0 0x0 0x0 0x0 0x0` blacks out only the top-left cell, and
+`0xffffffff` x6 blacks out the whole frame.
+
+**The mask is latched when `enable` is written.** Writing `/proc/isp/pm/mask`
+while the mask is already enabled does nothing to the live picture - you must
+go `enable=0`, write the mask, then `enable=1`. That ordering is the single most
+important detail here.
+
+`community/files/setmask.sh` wraps all of it, in pixels rather than hex:
+
+    setmask.sh rect 1500 800 420 280   # bottom-right corner
+    setmask.sh rect 0 0 480 270        # top-left quarter
+    setmask.sh all                     # whole frame
+    setmask.sh off                     # disable and clear
+    setmask.sh on                      # re-apply the mask saved in /etc/privacy_mask.conf
     setmask.sh status
 
-Mask geometry is ISP-specific (6 hex ints = 3 regions x 2 coords). Use WebAdmin's
-Private Mask editor first, then read back `/proc/isp/pm/mask` to capture the value,
-then replicate via `setmask.sh`.
+A masked rectangle is burned into the encoded stream, so it also disappears from
+RTSP clients and from recorded clips - it is a real privacy mask, not an overlay.
+
+Caveat: anything that re-initialises the ISP (a reboot, or `nightmode.sh` touching
+AE/AWB) clears the mask. If you want it permanent, re-apply it from
+`nightmode.sh` with `setmask.sh on`.
 
 ## Hardware OSD is unusable at 1080p (disabled)
 
