@@ -121,6 +121,46 @@ automation:
             image: "http://192.168.60.37:1984/api/frame.jpeg?src=xiaofang"
 ```
 
+## Recording motion clips (with audio)
+
+`camera.record` looks like the obvious choice and it works — but it **silently
+drops the audio track**. The camera sends G.711 A-law (PCMA, 8 kHz mono) and the
+stream/record path keeps only the video, so every clip comes out with an `avc1`
+track and no `mp4a` track.
+
+Record with `ffmpeg` instead. It is already in the core container (the `ffmpeg`
+camera platform depends on it), and `-c:v copy` means no re-encode, so the CPU
+cost is the same as `camera.record`.
+
+Add to the existing `shell_command:` block in `configuration.yaml` (a package
+cannot override a domain that `configuration.yaml` already defines):
+
+```yaml
+shell_command:
+  xiaofang_record_clip: "ffmpeg -nostdin -y -rtsp_transport tcp -i rtsp://192.168.60.37:8554/xiaofang -t 20 -c:v copy -c:a aac -b:a 64k /media/xiaofang/motion_$(date +%Y%m%d-%H%M%S).mp4"
+  xiaofang_prune_clips: "find /media/xiaofang -maxdepth 1 -type f -name 'motion_*.mp4' -mtime +7 -delete"
+```
+
+and trigger it from the motion sensor:
+
+```yaml
+automation:
+  - alias: "Xiaofang: record motion clip"
+    mode: single
+    max_exceeded: silent
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.xiaofang_motion
+        to: "on"
+    actions:
+      - action: shell_command.xiaofang_record_clip
+```
+
+A 20 s clip is ~4.3 MB including the AAC track, so a busy camera fills disk
+quickly — pair it with the prune command above (daily, 03:30) and keep an eye on
+`/mnt/data`. Note `shell_command` has a 60 s default timeout, which is ample for
+a 20 s capture; raise `timeout` in the service data if you lengthen the clip.
+
 ## On-device features that work without HA
 
 - **Night profiles** — `nightmode.sh` runs at boot and hourly, switching AE/AWB/
