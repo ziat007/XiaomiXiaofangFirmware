@@ -1,47 +1,119 @@
 # Home Assistant integration for the Xiaofang camera
 
-The camera's own motion-detection daemon (`/usr/sbin/monitor_action`) is built for a
-different SoC and crashes with `Illegal instruction` on the SN98660AFG, and there is no
-IR-cut filter on this hardware (`daylight` prints `Not use daylight in this machine`).
-So motion detection runs in Home Assistant on the camera's stream, and the camera
-contributes: the stream, OSD (timestamp/text), privacy mask, and SD recording.
+The camera contributes four things to Home Assistant: a **1080p H.264 stream** at the
+sensor's full 20 fps (relayed by go2rtc), an **on-device motion state** as JSON, a
+**snapshot** endpoint, and **night/sharpness ISP profiles** that run on a schedule
+without HA's involvement.
+
+Motion is detected **on the camera** by `motiond.sh` reading `/proc/isp/md/`. HA only
+polls the result. The firmware's own `monitor_action` daemon is not used — it is built
+for a different SoC and dies with `Illegal instruction` on the SN98660AFG.
 
 ## Prerequisites
 
-- go2rtc running on dockge (see `community/examples/go2rtc/`) — this gives you
+- go2rtc on dockge (see `community/examples/go2rtc/`), giving you
   `rtsp://192.168.60.37:8554/xiaofang` and a snapshot at
   `http://192.168.60.37:1984/api/frame.jpeg?src=xiaofang`.
-- HA on VLAN 61 must be allowed to reach dockge (VLAN 60) on 1984/8554 and the
-  camera (VLAN 30) on 554. IoT has a default allow rule, so 61 -> 30:554 works;
-  add a scoped rule if your HA VLAN is locked down.
+- `snx_rtsp_server` running on the camera (see `docs/10-snx-rtsp-server.md`) so that
+  go2rtc has a real 1080p source. The stock `sonix-proj` also works, but only at
+  640x480 with a broken 720p SPS.
+- `motiond.sh` running on the camera (see `docs/07-motion-detection.md`), serving
+  `http://<camera>:8000/motion/state.json`.
+- Network: HA on VLAN 61 must reach dockge (VLAN 60) on 1984/8554 and the camera
+  (VLAN 30) on 8000. The IoT VLAN has a default allow rule, so both work out of the box.
+
+**boa on the camera requires basic auth on every URL, including `/`.** Use
+`root` / your WebAdmin password (`ismart12` on a fresh GrumpyMeow flash).
+
+## The package
+
+Drop this in `packages/xiaofang.yaml` and make sure `configuration.yaml` has
+
+```yaml
+homeassistant:
+  ...
+  packages: !include_dir_named packages
+```
+
+`packages:` must be **indented under `homeassistant:`** — a bare top-level
+`packages:` key is silently ignored and you get no entities and no error.
+
+```yaml
+rest:
+  - resource: http://192.168.30.50:8000/motion/state.json
+    authentication: basic
+    username: root
+    password: !secret xiaofang_password
+    scan_interval: 2
+    binary_sensor:
+      - name: Xiaofang Motion
+        unique_id: xiaofang_motion
+        value_template: "{{ 'on' if value_json.motion else 'off' }}"
+        device_class: motion
+
+camera:
+  - platform: ffmpeg
+    name: Xiaofang
+    input: rtsp://192.168.60.37:8554/xiaofang
+    extra_arguments: -rtsp_transport tcp
+```
+
+and add `xiaofang_password: ismart12` to `secrets.yaml`.
+
+## Three traps that cost real time
+
+1. **`camera: - platform: generic` no longer exists.** Since 2026.x the Generic Camera
+   is config-flow (UI) only; a YAML platform entry logs
+   `The generic platform for the camera integration does not support platform setup`
+   and creates nothing. Use `platform: ffmpeg` (above), or add the Generic Camera from
+   the UI.
+2. **`json_attributes` is invalid on a `rest` binary_sensor.** It fails config
+   validation for the whole block, so the sensor is never created and the only clue is
+   one line in `ha core logs`. Put extra fields in a separate `sensor` if you need them.
+3. **The value template must render literal `on` / `off`.**
+   `value_template: "{{ value_json.motion }}"` renders `True` / `False`; HA treats any
+   non-empty string as truthy, so the sensor sits permanently `on`. Use
+   `{{ 'on' if value_json.motion else 'off' }}`.
 
 ## Camera entity
 
-See `community/examples/home-assistant/camera.yaml`. It registers the camera with a
-snapshot (from go2rtc) and an RTSP stream source.
+`camera.ffmpeg` decodes the stream on demand — no CPU is spent until someone opens the
+card or a dashboard with live view. Snapshots come from the live stream, so the
+`entity_picture` thumbnail works even when nothing is watching.
 
-## Motion detection
+If you prefer to avoid ffmpeg on the HA host, add the go2rtc stream from the UI instead
+(Settings -> Devices & Services -> go2rtc) — the relay is the same URL.
 
-HA's `ffmpeg` binary sensor analyses the camera stream. See the same file. Tune
-`changes` / `reset` to your scene; verify the exact key names against your HA
-version's ffmpeg integration docs if motion never triggers.
+## Motion sensor
+
+`motiond.sh` writes real JSON:
+
+```json
+{"motion":false,"ts":1796466302,"last_motion":1796466295,"windows":"010","cells":0}
+```
+
+`windows` is one bit per detection window and `cells` is how many 120x90 cells in the
+16x12 grid fired, so you can tune `MIN_CELLS` on the camera without touching HA.
+Polling every 2 s is enough — the daemon itself polls at 1 Hz.
 
 ## Dashboard card
 
-See `community/examples/home-assistant/dashboard.yaml` — a `picture-glance` card
-with the motion sensor overlaid.
+See `community/examples/home-assistant/dashboard.yaml` — a `picture-glance` card with
+the motion sensor overlaid.
 
 ## Automation example
+
+Since HA 2026.7 use the purpose-specific motion triggers rather than `trigger: state`:
 
 ```yaml
 automation:
   - alias: "Xiaofang motion -> notify"
-    trigger:
-      - platform: state
-        entity_id: binary_sensor.xiaofang_motion
-        to: "on"
-    action:
-      - service: notify.mobile_app_your_phone
+    triggers:
+      - trigger: motion.detected
+        target:
+          entity_id: binary_sensor.xiaofang_motion
+    actions:
+      - action: notify.mobile_app_your_phone
         data:
           title: "Xiaofang motion"
           message: "Motion detected at the camera"
@@ -49,26 +121,25 @@ automation:
             image: "http://192.168.60.37:1984/api/frame.jpeg?src=xiaofang"
 ```
 
-## On-device features that DO work
+## On-device features that work without HA
 
-- **OSD** (timestamp + text) — configured in `/etc/web/image_set.conf`
-  (`osd_text`, `osd_timestamp`, `osd_location`, `osd_offX/offY`).
-- **Privacy mask** — WebAdmin -> Private Mask, or edit `pm_enable` / `pm_area` in
-  `/etc/web/image_set.conf` and restart `sonix-proj` (standard copy-to-/tmp + restart).
-- **SD recording** — `autorecord.conf` (`type starttime:timelength`); records to the
-  SD card on motion if the firmware's recorder is triggered.
-- **Two-way audio** — `twowayaudio` listens on port 8004; re-enable it in
-  `/etc/init.d/rc.local` and add it to go2rtc if you want talkback.
-- **Privacy/pause** — stop `sonix-proj` to blank the stream on demand.
+- **Night profiles** — `nightmode.sh` runs at boot and hourly, switching AE/AWB/
+  contrast/saturation between day, twilight and night (`docs/08-night-mode.md`).
+- **Sharpness** — `/proc/isp/filter/sharpness`, clamps at `0x6` (maximum).
+- **Privacy mask** — `/proc/isp/pm/` (`enable`, `color`, `mask`), helper
+  `setmask.sh` on the camera.
+- **Snapshots on motion** — `motiond.sh` keeps the newest 5 JPEGs in `/tmp/motion/`.
 
 ## Limitations (be honest)
 
-- **No hardware motion daemon** — `/usr/sbin/monitor_action` is an illegal
-  instruction on the SN98660AFG, so the firmware's built-in motion detection,
-  FTP/email alerts and motion OSD icon do not work.
-- **No IR-cut / day-night switching** — `daylight` is not supported on this
-  machine; the IR LEDs are either always on or always off depending on the unit.
-- **640x480 ceiling** — 720p H.264 has an invalid 8-byte SPS and crashes the
-  encoder; see `docs/03-rtsp-streams.md`.
-- **No HTTP snapshot on the camera itself** — use go2rtc's `frame.jpeg` endpoint.
-D:\AI\Programs\OpenCode\HomeAssistant\community\docs\06-home-assistant.md
+- **Hardware OSD is unusable at 1080p.** At `size 0x2` the burned-in timestamp runs off
+  the right edge; at `size 0x1` the font renders corrupt glyphs in a black bar. It is
+  disabled in `nightmode.sh`. HA overlays its own timestamp anyway.
+- **No IR-cut filter / no day-night switching.** `daylight` is not supported on this
+  machine; the IR LEDs are always on or always off depending on the unit. Night mode is
+  a fixed-exposure ISP profile, not true night vision.
+- **No HTTP POST on the camera.** HA must poll; the camera cannot push events.
+- **20 fps is the ceiling** — it is set in the prebuilt ISP driver and cannot be raised
+  from userspace (`docs/10-snx-rtsp-server.md`).
+- **One codec, one stream.** Only one process may own `/dev/video1`; never start
+  `sonix-proj` alongside `snx_rtsp_server`.
