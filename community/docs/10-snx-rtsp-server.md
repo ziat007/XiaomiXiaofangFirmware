@@ -60,56 +60,66 @@ Defaults (version `V00.01.06p`): `-Q 10`, port `554`, `-F 30`, `-i 30`,
 
 ## 4. Measured throughput
 
-ffprobe packet counts over ~20 s, camera to a Linux host over RTSP/TCP:
+ffprobe packet counts over ~20 s, camera to a Linux host over RTSP/TCP. The
+early rows were taken before the watchdog bug in section 7 was found, so they
+under-report; the table is kept to show how the tuning went.
 
 | Config | Delivered |
 |---|---|
-| 1920x1080, `-F 15 -b 2048 -Q 5` | 214 frames / 24.9 s = **8.6 fps** |
-| 1280x720, `-F 25 -b 2048 -Q 5` | 257 frames / 19.9 s = **12.9 fps** |
+| 1920x1080, `-F 15 -b 2048 -Q 5` | 8.6 fps (contaminated) |
+| 1280x720, `-F 25 -b 2048 -Q 5` | 12.9 fps (contaminated) |
 | 640x480, `-F 30 -b 1500 -Q 5` | 10-16 fps (noisy) |
-| 640x480, `-F 30 -i 30 -Q 20 -b 1500` | **17-18 fps** |
-
-Re-measured after a clean reflash and with `-i 25` set from boot (45 s capture,
-direct from the camera, no relay in the path):
-
-| Config | Delivered |
-|---|---|
-| 1280x720, `-F 25 -i 25 -b 2048 -Q 5` | 764 frames / 45.2 s = **16.9 fps** |
+| 640x480, `-F 30 -i 30 -Q 20 -b 1500` | 17-18 fps |
+| 1280x720, `-F 25 -i 25 -b 2048 -Q 5`, watchdog fixed | 403 frames / 20.2 s = **20 fps**, held for 30 min |
+| **1920x1080, `-F 20 -i 20 -b 4096 -Q 10`, watchdog fixed** | **20 fps** (797 frames / 41.0 s = 19.4 fps, then 793 / 40.2 s = 19.7 fps) |
 
 Same stream through go2rtc (`rtsp://dockge:8554/xiaofang`, pure relay, no
-transcode) reports `h264, High, 1280, 720` - so the relay adds no cost.
+transcode) reports `h264, High, 1920, 1080` and matches the direct figure, so
+the relay adds no cost.
 
-Then, once the stock watchdog was stopped from starting `sonix-proj` on top of
-the live server (section 7), the same profile measured **19.9-20.0 fps sustained
-for 30 minutes**, straight past a dozen cron ticks:
+### 1080p, not 720p
 
-| Config | Delivered |
-|---|---|
-| 1280x720, `-F 25 -i 25 -b 2048 -Q 5`, watchdog fixed | **403 frames / 20.2 s = 20 fps** at t=60, 180, 300, 600, 900, 1500 and 1800 s of a 30-minute soak (one mark at t=1200 reported 402 frames but took 25.1 s because the probe waited 5 s longer for an IDR - still 20 fps of actual video) |
+Once the watchdog stopped cross-starting `sonix-proj`, 1080p turned out to run at
+exactly the same frame rate as 720p. The old 8.6 fps number for 1080p was simply
+taken while a competing stock server owned the codec. **Use 1920x1080** - same
+smoothness, 2.25x the pixels, and it is the sensor's native mode.
 
-The 16.9 fps figure above was real, but it was taken while a competing
-`sonix-proj` had already been spawned by cron and was fighting for the codec -
-which is also why it decayed to 0 fps a few minutes later. **20 fps is the honest
-number for 720p on this hardware.**
+### The 20 fps ceiling is the sensor, not the encoder
 
-The earlier 12.9 fps figure was taken with `-i` left at the value the old profile
-used; setting `-i` equal to `-F` at boot is worth ~4 fps on its own.
+`/proc/isp/sensor/rate` reads `0x14` (20) and reports 20 fps no matter what the
+encoder asks for. Writing `30`/`0x1e` appears to succeed but the driver resets it
+to `0x14` as soon as streaming starts, even when written before the pipeline
+opens. The ISP drivers ship as prebuilt `.ko` files with no source, so this is
+not tunable from userspace. Raising `-F`/`-i` above 20 does not produce more
+frames; it just wastes buffer.
 
-Two knobs do the heavy lifting:
+One 60 s run once reported 25.9 fps at `-b 8192`. It never reproduced and is
+treated as a timestamp artifact (most likely the NTP step during the run).
 
-* **`-i 30`** - the ISP fps default of 30 combined with an encoder fps of 30 is
-  what the hardware actually wants; starving `-i` starves the whole chain.
-* **`-Q 20`** - a deeper send queue absorbs the encoder's bursty output. With
-  `-Q 5` the server drops frames whenever a keyframe lands.
+### Bitrate
+
+`-b` sets the rate controller's target, not the delivered rate: on a static
+scene the encoder settles around 700-1000 kbps whatever you ask for. `-b 4096`
+is a sane ceiling. Do **not** go to `-b 16384`: the server sizes its output
+packet buffer as `bitrate << 8`, so that asks for a 4 MB allocation on a 36 MB
+device and the boot fails over to the stock server.
+
+### Queue and fps knobs
+
+* **`-Q 10`** - a deeper send queue absorbs the encoder's bursty output. `-Q 5`
+  drops frames whenever a keyframe lands.
+* **`-i` must equal `-F`** - starving the ISP fps starves the whole chain. Set
+  both to 20.
 
 Startup latency to first frame is **5-6 s** because the client waits for an IDR.
 That is normal, not a hang.
 
-Recommended profile: **1280x720 @ 25 fps, `-b 2048 -Q 5 -i 25`** - best
-quality/smoothness trade-off at ~17 fps, and it is the resolution stock firmware
-could never produce. Use 640x480 with `-Q 20` if you want ~18 fps at lower
-resolution. Always set `-i` equal to `-F`; do not leave it at the default when
-you lower the frame rate.
+Recommended profile, and the one shipped in `stream.conf`:
+**1920x1080 @ 20 fps, `-b 4096 -Q 10 -i 20`**.
+
+`snx_rtsp_server` also serves several viewers at once (Live555
+`StreamReplicator`): two concurrent consumers measured 18.9 and 18.4 fps, so
+Home Assistant and go2rtc can both pull from the camera at the same time.
 
 ## 5. Building it
 

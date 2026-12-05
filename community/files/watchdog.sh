@@ -1,6 +1,6 @@
 #!/bin/sh
 # Gateway watchdog + RTSP server supervision
-GW="${GW:-192.168.1.1}"
+GW="${GW:-192.168.30.1}"
 FAILFILE=/var/run/netfail
 DEPLOY=/media/mmcblk0p1/deploy
 
@@ -13,16 +13,26 @@ if ps | grep -q "[s]nx_rtsp_server"; then
   : # snx_rtsp_server owns the codec, nothing to do
 elif ps | grep -q "[s]onix-proj"; then
   : # stock server running, nothing to do
-elif [ -x /etc/stream-main.sh ] && [ ! -f "$DEPLOY/DISABLE_SNX" ] \
-     && [ "$(cut -d. -f1 /proc/uptime)" -gt 240 ]; then
-  # snx_rtsp_server is gone and the camera has been up a while: the codec is
-  # almost certainly wedged. Only a clean reboot clears that.
-  logger -t watchdog "snx_rtsp_server gone, rebooting to recover stream"
-  sync
-  reboot
 else
-  logger -t watchdog "sonix-proj not running, restarting"
-  /bin/sonix-proj > /tmp/sp.log 2>&1 &
+  # Nothing is serving video. A copy of stream-main.sh that lost its exec bit
+  # (easy to do when pushing files over wget) makes rc.local fail silently, so
+  # repair that first, then treat it as a normal recovery.
+  if [ -f /etc/stream-main.sh ] && [ ! -x /etc/stream-main.sh ]; then
+    chmod +x /etc/stream-main.sh
+    sync
+    logger -t watchdog "stream-main.sh was not executable, fixed"
+  fi
+  if [ -x /etc/stream-main.sh ] && [ ! -f "$DEPLOY/DISABLE_SNX" ] \
+     && [ "$(cut -d. -f1 /proc/uptime)" -gt 240 ]; then
+    # snx_rtsp_server is gone and the camera has been up a while: the codec is
+    # almost certainly wedged. Only a clean reboot clears that.
+    logger -t watchdog "snx_rtsp_server gone, rebooting to recover stream"
+    sync
+    reboot
+  else
+    logger -t watchdog "sonix-proj not running, restarting"
+    /bin/sonix-proj > /tmp/sp.log 2>&1 &
+  fi
 fi
 
 # --- Gateway watchdog -------------------------------------------------------

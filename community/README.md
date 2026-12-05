@@ -42,7 +42,7 @@ Everything here was developed and tested on real hardware:
 | Clock resets to 1970 on every boot (no RTC), breaking recording timestamps | `ntpdate` on boot + cron |
 | Camera hangs randomly (issue #38) | `watchdog.sh` reboots after 3 failed pings to the gateway, and supervises whichever RTSP server is running without ever cross-starting the other |
 | Cloud/telemetry processes still start | `inetd`, `http-tunneling-serv`, `twowayaudio`, serial `getty` disabled |
-| `sonix-proj` drops 50-70% of the frames it encodes; 720p emits a corrupt SPS | `stream-main.sh` + `snx_rtsp_server` (Live555): real 720p, up to ~18 fps at 480p — see `docs/10-snx-rtsp-server.md` |
+| `sonix-proj` drops 50-70% of the frames it encodes; 720p emits a corrupt SPS | `stream-main.sh` + `snx_rtsp_server` (Live555): real 1080p at the sensor's full 20 fps - see `docs/10-snx-rtsp-server.md` |
 
 ## Files
 
@@ -68,7 +68,7 @@ community/
 │   ├── 07-motion-detection.md # on-device ISP motion detection (no binary)
 │   ├── 08-night-mode.md       # ISP day/night profiles via /proc/isp
 │   ├── 09-research-improvements.md # full research log, 13 sections
-│   └── 10-snx-rtsp-server.md  # replace sonix-proj: real 720p, and the lockup warning
+│   └── 10-snx-rtsp-server.md  # replace sonix-proj: real 1080p @ 20 fps, and the lockup warning
     └── 11-recovery-and-reflash.md # reflash runbook: when the camera will not boot
 └── examples/
     ├── go2rtc/               # plugin-free browser viewing via go2rtc
