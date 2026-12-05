@@ -42,8 +42,9 @@ When motion occurs, `block-reports` contains non-zero values (e.g. `0x10000`).
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `MIN_CELLS` | `6` | cells that must fire to count as motion (see the noise floor below) |
+| `MIN_CELLS` | `8` | cells that must fire to count as motion (see the noise floor below) |
 | `MIN_HITS` | `2` | consecutive polls above `MIN_CELLS` before motion is declared |
+| `STARTUP_GRACE` | `20` | seconds after start where motion is ignored (the ISP re-init burst) |
 | `CLEAR_AFTER` | `4` | clean polls before motion flips back to false |
 | `SNAP_EVERY` | `10` | minimum seconds between snapshots during one event |
 | `SNAP_TIMEOUT` | `10` | `wget -T` value for the snapshot request |
@@ -55,7 +56,7 @@ When motion occurs, `block-reports` contains non-zero values (e.g. `0x10000`).
 > which the shell collapsed to `{motion:true,ts:...}` - invalid JSON that no
 > client could parse. State is now written with `printf` and real quotes.
 
-### Why the defaults are 6 cells and 2 polls
+### Why the defaults are 8 cells, 2 polls and a startup grace
 
 The detector is sensitive. Sampling `block-reports` every 2 s on a completely
 static scene (a wall) gives an idle floor of **0-1 cells**, but with short
@@ -65,8 +66,12 @@ five recordings in ten minutes of an empty room, about 4 MB each.
 
 `MIN_CELLS=6` alone still allows a single spiky poll through, so `MIN_HITS=2`
 requires the count to stay high for two consecutive polls. Real subjects hold
-several cells for seconds; noise does not. If your scene is still twitchy, go
-to `MIN_CELLS=8`, or raise the driver threshold instead:
+several cells for seconds; noise does not. Even that was not enough: two
+consecutive 6-cell polls do happen (measured twice), producing two clips in
+three minutes, so the default is now **8 cells** plus a 20 s `STARTUP_GRACE`
+that swallows the guaranteed burst while the ISP re-initialises on daemon
+start. If your scene is still twitchy, go to `MIN_CELLS=12`, or raise the
+driver threshold instead:
 
 ```sh
 echo 0x20 > /proc/isp/md/0/threshold

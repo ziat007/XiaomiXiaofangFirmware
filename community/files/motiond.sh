@@ -27,9 +27,12 @@ SNAP_URL=${SNAP_URL:-http://192.168.60.37:1984/api/frame.jpeg?src=xiaofang}
 SNAP_EVERY=${SNAP_EVERY:-10}
 SNAP_TIMEOUT=${SNAP_TIMEOUT:-10}
 CLEAR_AFTER=${CLEAR_AFTER:-4}
-MIN_CELLS=${MIN_CELLS:-6}
+MIN_CELLS=${MIN_CELLS:-8}
 # Consecutive polls that must exceed MIN_CELLS before motion is declared.
 MIN_HITS=${MIN_HITS:-2}
+# Seconds after startup to ignore motion while the ISP settles (re-init throws a
+# large one-off burst that otherwise records a clip on every restart).
+STARTUP_GRACE=${STARTUP_GRACE:-20}
 KEEP_SNAPS=${KEEP_SNAPS:-5}
 # Optional: force a threshold on every window (hex, e.g. 0x20). Empty = leave
 # whatever the driver/WebAdmin configured.
@@ -55,6 +58,7 @@ last=0
 last_snap=0
 motion_on=0
 hits=0
+start_ts=$(date +%s)
 
 while true; do
   br0=$(cat /proc/isp/md/0/block-reports 2>/dev/null)
@@ -70,6 +74,11 @@ while true; do
   echo "$br1" | grep -qE '0x[1-9a-fA-F]' && w1=1
   echo "$br2" | grep -qE '0x[1-9a-fA-F]' && w2=1
   windows="$w0$w1$w2"
+
+  if [ $((ts - start_ts)) -lt $STARTUP_GRACE ]; then
+    cells=0
+    hits=0
+  fi
 
   if [ "$cells" -ge "$MIN_CELLS" ]; then
     hits=$((hits + 1))
