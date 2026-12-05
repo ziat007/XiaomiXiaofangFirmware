@@ -203,6 +203,12 @@ log "cron entries installed"
 if [ ! -s /etc/TZ ]; then
     echo "$TZ_POSIX" > /etc/TZ
     log "wrote /etc/TZ = $TZ_POSIX"
+elif [ "$(cat /etc/TZ)" != "$TZ_POSIX" ]; then
+    # The vendor default is GMT+2:00, which POSIX reads as UTC-2, so every
+    # timestamp displays two hours behind. Replace it, keeping the original.
+    [ -f /etc/TZ.orig ] || cp -f /etc/TZ /etc/TZ.orig
+    log "correcting /etc/TZ: '$(cat /etc/TZ)' -> '$TZ_POSIX' (original kept as /etc/TZ.orig)"
+    echo "$TZ_POSIX" > /etc/TZ
 fi
 
 # ---------------------------------------------------------------------------
