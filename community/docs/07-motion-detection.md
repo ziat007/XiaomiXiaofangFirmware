@@ -22,15 +22,37 @@ When motion occurs, `block-reports` contains non-zero values (e.g. `0x10000`).
 
 ## What `apply.sh` installs
 
-- `/etc/motiond.sh` — a shell daemon that polls all 3 windows every second and
+- `/etc/motiond.sh` - a shell daemon that polls all 3 windows every second and
   writes `/tmp/motion/state.json`:
   ```json
-  {"motion":true,"ts":1796152861,"last_motion":1796152861}
+  {"motion":true,"ts":1796465597,"last_motion":1796465597,"windows":"010","cells":2}
   ```
-  Motion stays `true` until 4 consecutive clean polls, then flips to `false`.
+  `windows` is a 3-character flag string (one per ISP window) and `cells` is how
+  many of the 192 grid cells fired. Motion stays `true` until 4 consecutive clean
+  polls, then flips to `false`.
+- Snapshots: taken on the rising edge of a motion event and then at most every
+  `SNAP_EVERY` (10) seconds, with `wget -T 10`, keeping the newest 5 in
+  `/tmp/motion/snap_<epoch>.jpg`. The timeout matters - an untimed request leaves
+  a permanently blocked consumer on go2rtc and eventually stalls the video.
 - A boa alias `Alias /motion /tmp/motion` so the state is reachable at
   `http://<camera>:8000/motion/state.json`.
 - rc.local starts the daemon on boot and creates `/tmp/motion` early (before boa).
+
+### Tuning variables (top of `/etc/motiond.sh`)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MIN_CELLS` | `3` | cells that must fire to count as motion; 1 is sensor noise |
+| `CLEAR_AFTER` | `4` | clean polls before motion flips back to false |
+| `SNAP_EVERY` | `10` | minimum seconds between snapshots during one event |
+| `SNAP_TIMEOUT` | `10` | `wget -T` value for the snapshot request |
+| `KEEP_SNAPS` | `5` | snapshots retained on disk |
+| `MD_THRESHOLD` | *(empty)* | if set (e.g. `0x20`), written to all 3 windows at start |
+| `SNAP_URL` | go2rtc `frame.jpeg` | where snapshots come from |
+
+> **Fixed in v3:** earlier versions built the JSON with `echo "{\"motion\":...}"`,
+> which the shell collapsed to `{motion:true,ts:...}` - invalid JSON that no
+> client could parse. State is now written with `printf` and real quotes.
 
 ## Home Assistant integration
 

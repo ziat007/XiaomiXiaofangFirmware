@@ -1,27 +1,90 @@
 #!/bin/sh
 # On-device motion detection using the Sonix ISP motion-detection engine.
-# Reads /proc/isp/md/<n>/block-reports (no external binary required).
+# Reads /proc/isp/md/<n>/block-reports - no external binary required.
+#
+# The ISP splits the frame into a 16x12 grid (192 cells, 120x90 px each at
+# 1080p) and reports one bit per cell in block-reports. Each of the three
+# windows has its own threshold; a cell sets its bit when the change in that
+# cell exceeds that window's threshold.
+#
+# state.json is polled by Home Assistant (boa serves /tmp/motion at /motion):
+#   {"motion":true,"ts":1759...,"last_motion":1759...,"windows":"010","cells":3}
+#
+# MIN_CELLS suppresses single-cell noise (sensor noise and AE pumping set one
+# cell now and then). Two or three cells means something actually moved.
+#
+# Snapshots are taken on the rising edge and then at most every SNAP_EVERY
+# seconds while motion continues. Every request spawns a consumer on go2rtc,
+# so firing one per second (the old behaviour) piled up sessions on the camera
+# and eventually stalled the video.
+
 STATE_DIR=/tmp/motion
+SNAP_URL=${SNAP_URL:-http://192.168.60.37:1984/api/frame.jpeg?src=xiaofang}
+SNAP_EVERY=${SNAP_EVERY:-10}
+SNAP_TIMEOUT=${SNAP_TIMEOUT:-10}
+CLEAR_AFTER=${CLEAR_AFTER:-4}
+MIN_CELLS=${MIN_CELLS:-3}
+KEEP_SNAPS=${KEEP_SNAPS:-5}
+# Optional: force a threshold on every window (hex, e.g. 0x20). Empty = leave
+# whatever the driver/WebAdmin configured.
+MD_THRESHOLD=${MD_THRESHOLD:-}
+
 mkdir -p "$STATE_DIR"
-echo {"motion":false,"ts":0,"last_motion":0} > "$STATE_DIR/state.json"
-CLEAR_AFTER=4
+
+write_state() {
+  printf '{"motion":%s,"ts":%s,"last_motion":%s,"windows":"%s","cells":%s}\n' \
+    "$1" "$2" "$3" "$4" "$5" > "$STATE_DIR/state.json"
+}
+
+if [ -n "$MD_THRESHOLD" ]; then
+  for w in 0 1 2; do
+    [ -w "/proc/isp/md/$w/threshold" ] && echo "$MD_THRESHOLD" > "/proc/isp/md/$w/threshold"
+  done
+fi
+
+write_state false 0 0 "000" 0
+
 clear=0
 last=0
+last_snap=0
+motion_on=0
+
 while true; do
   br0=$(cat /proc/isp/md/0/block-reports 2>/dev/null)
   br1=$(cat /proc/isp/md/1/block-reports 2>/dev/null)
   br2=$(cat /proc/isp/md/2/block-reports 2>/dev/null)
   all="$br0 $br1 $br2"
   ts=$(date +%s)
-  if echo "$all" | grep -qE "0x[1-9a-fA-F]"; then
+
+  cells=$(echo "$all" | tr ' ' '\n' | grep -E '^0x' | grep -vc '^0x0$')
+
+  w0=0; w1=0; w2=0
+  echo "$br0" | grep -qE '0x[1-9a-fA-F]' && w0=1
+  echo "$br1" | grep -qE '0x[1-9a-fA-F]' && w1=1
+  echo "$br2" | grep -qE '0x[1-9a-fA-F]' && w2=1
+  windows="$w0$w1$w2"
+
+  if [ "$cells" -ge "$MIN_CELLS" ]; then
     last=$ts
-    echo {"motion":true,"ts":$ts,"last_motion":$last} > "$STATE_DIR/state.json"
-    (wget -q -O "$STATE_DIR/snap_$ts.jpg" "http://192.168.60.37:1984/api/frame.jpeg?src=xiaofang" 2>/dev/null && ls -t "$STATE_DIR"/snap_*.jpg 2>/dev/null | tail -n +6 | xargs rm -f 2>/dev/null) &
     clear=0
+    write_state true "$ts" "$last" "$windows" "$cells"
+
+    # Snapshot on the rising edge of an *event* (motion_on only clears once the
+    # scene has been quiet for CLEAR_AFTER polls), then rate-limited while the
+    # event continues. A single noisy dip must not count as a new event.
+    if [ "$motion_on" -eq 0 ] || [ $((ts - last_snap)) -ge "$SNAP_EVERY" ]; then
+      motion_on=1
+      last_snap=$ts
+      (
+        wget -q -T "$SNAP_TIMEOUT" -O "$STATE_DIR/snap_$ts.jpg" "$SNAP_URL" 2>/dev/null &&
+        ls -t "$STATE_DIR"/snap_*.jpg 2>/dev/null | tail -n +$((KEEP_SNAPS + 1)) | xargs rm -f 2>/dev/null
+      ) &
+    fi
   else
     clear=$((clear + 1))
     if [ "$clear" -ge "$CLEAR_AFTER" ]; then
-      echo {"motion":false,"ts":$ts,"last_motion":$last} > "$STATE_DIR/state.json"
+      write_state false "$ts" "$last" "$windows" 0
+      motion_on=0
     fi
   fi
   sleep 1
