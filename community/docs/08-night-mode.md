@@ -13,9 +13,14 @@ applies a profile based on the current hour:
 
 | Hours | Profile | AWB | AE | Saturation | Brightness | Contrast | Sharpness | min_fps | NR3D | DRC |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 6–15 | Day | on | on (exp 0x7a120, gain 0x780) | 0x40 (64) | 0x40 (64) | 0x20 (32) | 3 | 8 | 0x2 | 0x10 |
-| 16–17 | Twilight | on | on (exp 0x7a120, gain 0x1200) | 0x30 (48) | 0x48 (72) | 0x24 (36) | 3 | 6 | 0x3 | 0x10 |
-| 0–5, 18–23 | Night (IR-optimized) | off | off (fixed exp 0x100000, gain 0x1200) | 0x14 (20) | 0x48 (72) | 0x28 (40) | 4 | 5 | 0x6 | 0x10 |
+| 6–15 | Day | on | on (exp 0x7a120, gain 0x780) | 0x40 (64) | 0x40 (64) | 0x20 (32) | 6 | 8 | 0x2 | 0x10 |
+| 16–17 | Twilight | on | on (exp 0x7a120, gain 0x1200) | 0x30 (48) | 0x48 (72) | 0x24 (36) | 6 | 6 | 0x3 | 0x10 |
+| 0–5, 18–23 | Night (IR-optimized) | off | off (fixed exp 0x100000, gain 0x1200) | 0x14 (20) | 0x48 (72) | 0x28 (40) | 5 | 5 | 0x6 | 0x10 |
+
+Sharpness is at its maximum in daylight: `/proc/isp/filter/sharpness` **clamps at 0x6**,
+anything higher is silently truncated. At 1080p the difference between the stock 0x3 and
+0x6 is obvious on edge detail (cables, wall texture), so the day and twilight profiles use
+the maximum and the night profile uses 5 to avoid amplifying sensor noise.
 
 Night profile: AWB off (prevents IR color tint), low saturation (IR is near-monochrome),
 higher brightness/contrast/sharpness, lower min_fps (longer exposure for dark scenes).
@@ -52,10 +57,26 @@ Mask geometry is ISP-specific (6 hex ints = 3 regions x 2 coords). Use WebAdmin'
 Private Mask editor first, then read back `/proc/isp/pm/mask` to capture the value,
 then replicate via `setmask.sh`.
 
+## Hardware OSD is unusable at 1080p (disabled)
+
+`/proc/isp/osd/0` and `/1` exist and accept text, but the renderer in this build is
+broken for 1080p output, so `nightmode.sh` turns both regions off:
+
+- `size 0x2` draws ~48 px glyphs that overflow the right edge of the frame
+  (a timestamp renders as `2026/12/05 09:58:` and then gets cut).
+- `size 0x1` renders corrupt glyphs inside a solid black bar.
+- Setting `timestamp 0x0` and a custom `txt` still leaves the black bar with a
+  mangled label.
+
+    echo 0x0 > /proc/isp/osd/0/enable
+    echo 0x0 > /proc/isp/osd/1/enable
+
+Nothing is lost: Home Assistant overlays its own timestamp on the stream, and a
+burned-in one only hurts readability at this resolution.
+
 ## Limitations
 
 - No IR-cut filter → colors in daylight may be slightly pink if IR LEDs are always on.
 - No auto IR-LED control (no software GPIO); LEDs are hardware-fixed.
 - Profile switches only on the hour (cron), not continuously.
-path">
-C:\Users\Samuel\AppData\Local\Temp\opencode\xiaofang-fork\community\docs\08-night-mode.md
+- Hardware OSD disabled — see above; do not build features that depend on it.

@@ -1,5 +1,7 @@
 #!/bin/sh
-# On-device day/night ISP profile switching (v3: NR3D + DRC + AE tuning).
+# On-device day/night ISP profile switching (v4: NR3D + DRC + AE tuning,
+# sharper detail, OSD off - the OSD renderer on this build overflows the
+# frame and cannot be sized down, so the burned-in timestamp was removed).
 # imagesetting.cgi crashes on this SoC, so ISP params applied via /proc/isp.
 
 hour=$(date +%H)
@@ -13,7 +15,7 @@ if [ "$hour" -eq 16 ] || [ "$hour" -eq 17 ]; then is_twilight=1; fi
 if [ "$is_day" -eq 1 ]; then
   # DAY profile (AE on, auto exposure)
   echo 0x20 > /proc/isp/filter/contrast
-  echo 3 > /proc/isp/filter/sharpness
+  echo 6 > /proc/isp/filter/sharpness
   echo 0x40 > /proc/isp/filter/saturation
   echo 0x40 > /proc/isp/filter/brightness
   echo 0x0 > /proc/isp/filter/hue
@@ -28,7 +30,7 @@ if [ "$is_day" -eq 1 ]; then
 elif [ "$is_twilight" -eq 1 ]; then
   # TWILIGHT profile
   echo 0x24 > /proc/isp/filter/contrast
-  echo 3 > /proc/isp/filter/sharpness
+  echo 6 > /proc/isp/filter/sharpness
   echo 0x30 > /proc/isp/filter/saturation
   echo 0x48 > /proc/isp/filter/brightness
   echo 0x0 > /proc/isp/filter/hue
@@ -43,7 +45,7 @@ elif [ "$is_twilight" -eq 1 ]; then
 else
   # NIGHT profile (IR-optimized, AE off, fixed exposure)
   echo 0x28 > /proc/isp/filter/contrast
-  echo 4 > /proc/isp/filter/sharpness
+  echo 5 > /proc/isp/filter/sharpness
   echo 0x14 > /proc/isp/filter/saturation
   echo 0x48 > /proc/isp/filter/brightness
   echo 0x0 > /proc/isp/filter/hue
@@ -56,4 +58,11 @@ else
   echo 0x6 > /proc/isp/nr3d/intensity
   echo 0x10 > /proc/isp/drc/intensity
 fi
+
+# The OSD renderer in this firmware overflows the 1080p frame (the timestamp
+# runs off the right edge, and the smaller size renders corrupt glyphs), so it
+# is disabled here. Re-enable with: echo 0x1 > /proc/isp/osd/0/enable
+echo 0x0 > /proc/isp/osd/0/enable
+echo 0x0 > /proc/isp/osd/1/enable
+
 logger -t nightmode "applied profile for hour $hour" 2>/dev/null

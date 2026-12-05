@@ -64,5 +64,3 @@ server-side processing.
 - The motion daemon runs as a shell loop (1 s polling, negligible CPU).
 - State is in tmpfs (`/tmp/motion`) — lost on reboot, recreated by the daemon.
 - No HTTP POST from the camera (wget has no `--post-data`), so HA must poll.
-path">
-C:\Users\Samuel\AppData\Local\Temp\opencode\xiaofang-fork\community\docs\07-motion-detection.md

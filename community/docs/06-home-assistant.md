@@ -71,5 +71,4 @@ automation:
 - **640x480 ceiling** — 720p H.264 has an invalid 8-byte SPS and crashes the
   encoder; see `docs/03-rtsp-streams.md`.
 - **No HTTP snapshot on the camera itself** — use go2rtc's `frame.jpeg` endpoint.
-path">
 D:\AI\Programs\OpenCode\HomeAssistant\community\docs\06-home-assistant.md
