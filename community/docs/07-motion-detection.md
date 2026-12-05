@@ -42,7 +42,8 @@ When motion occurs, `block-reports` contains non-zero values (e.g. `0x10000`).
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `MIN_CELLS` | `3` | cells that must fire to count as motion; 1 is sensor noise |
+| `MIN_CELLS` | `6` | cells that must fire to count as motion (see the noise floor below) |
+| `MIN_HITS` | `2` | consecutive polls above `MIN_CELLS` before motion is declared |
 | `CLEAR_AFTER` | `4` | clean polls before motion flips back to false |
 | `SNAP_EVERY` | `10` | minimum seconds between snapshots during one event |
 | `SNAP_TIMEOUT` | `10` | `wget -T` value for the snapshot request |
@@ -53,6 +54,25 @@ When motion occurs, `block-reports` contains non-zero values (e.g. `0x10000`).
 > **Fixed in v3:** earlier versions built the JSON with `echo "{\"motion\":...}"`,
 > which the shell collapsed to `{motion:true,ts:...}` - invalid JSON that no
 > client could parse. State is now written with `printf` and real quotes.
+
+### Why the defaults are 6 cells and 2 polls
+
+The detector is sensitive. Sampling `block-reports` every 2 s on a completely
+static scene (a wall) gives an idle floor of **0-1 cells**, but with short
+bursts of **3-6 cells** every minute or so from AE/NR3D pumping and near-field
+blur. With `MIN_CELLS=3` and no debounce those bursts each produced a clip -
+five recordings in ten minutes of an empty room, about 4 MB each.
+
+`MIN_CELLS=6` alone still allows a single spiky poll through, so `MIN_HITS=2`
+requires the count to stay high for two consecutive polls. Real subjects hold
+several cells for seconds; noise does not. If your scene is still twitchy, go
+to `MIN_CELLS=8`, or raise the driver threshold instead:
+
+```sh
+echo 0x20 > /proc/isp/md/0/threshold
+echo 0x20 > /proc/isp/md/1/threshold
+echo 0x20 > /proc/isp/md/2/threshold
+```
 
 ## Home Assistant integration
 

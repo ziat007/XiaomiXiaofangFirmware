@@ -10,8 +10,12 @@
 # state.json is polled by Home Assistant (boa serves /tmp/motion at /motion):
 #   {"motion":true,"ts":1759...,"last_motion":1759...,"windows":"010","cells":3}
 #
-# MIN_CELLS suppresses single-cell noise (sensor noise and AE pumping set one
-# cell now and then). Two or three cells means something actually moved.
+# MIN_CELLS suppresses noise (sensor noise and AE pumping set one cell now and
+# then, and short 3-6 cell bursts happen on a completely empty scene). Measured
+# idle floor on this hardware is 0-1 cells with occasional 3-6 cell spikes, so
+# the default is 6 cells *and* MIN_HITS consecutive polls - a single spike must
+# not count as an event, but a person walking through sets most of the grid for
+# several seconds.
 #
 # Snapshots are taken on the rising edge and then at most every SNAP_EVERY
 # seconds while motion continues. Every request spawns a consumer on go2rtc,
@@ -23,7 +27,9 @@ SNAP_URL=${SNAP_URL:-http://192.168.60.37:1984/api/frame.jpeg?src=xiaofang}
 SNAP_EVERY=${SNAP_EVERY:-10}
 SNAP_TIMEOUT=${SNAP_TIMEOUT:-10}
 CLEAR_AFTER=${CLEAR_AFTER:-4}
-MIN_CELLS=${MIN_CELLS:-3}
+MIN_CELLS=${MIN_CELLS:-6}
+# Consecutive polls that must exceed MIN_CELLS before motion is declared.
+MIN_HITS=${MIN_HITS:-2}
 KEEP_SNAPS=${KEEP_SNAPS:-5}
 # Optional: force a threshold on every window (hex, e.g. 0x20). Empty = leave
 # whatever the driver/WebAdmin configured.
@@ -48,6 +54,7 @@ clear=0
 last=0
 last_snap=0
 motion_on=0
+hits=0
 
 while true; do
   br0=$(cat /proc/isp/md/0/block-reports 2>/dev/null)
@@ -65,6 +72,12 @@ while true; do
   windows="$w0$w1$w2"
 
   if [ "$cells" -ge "$MIN_CELLS" ]; then
+    hits=$((hits + 1))
+  else
+    hits=0
+  fi
+
+  if [ "$hits" -ge "$MIN_HITS" ]; then
     last=$ts
     clear=0
     write_state true "$ts" "$last" "$windows" "$cells"
