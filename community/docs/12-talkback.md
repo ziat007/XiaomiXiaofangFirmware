@@ -121,6 +121,12 @@ Drop any WAV in `/media/xiaofang/` and call `shell_command.xiaofang_say`, or pai
 it with an automation. A true live talkback would need a client that captures the
 microphone and streams raw u8 PCM to port 8004.
 
+This is tested working: with `message.wav` (1.5 s 880 Hz) on the media volume,
+calling the service produced `audiosink: client 192.168.61.100` on the camera and
+the tone was audible out of the speaker. Note the VLAN hop - Home Assistant runs
+on VLAN 61 and the camera on VLAN 30, so TCP 8004 must be allowed between them,
+the same as for the motion JSON on port 8000.
+
 ## 6. Limitations
 
 - **One-way only.** The camera's microphone is a separate capture path; this
