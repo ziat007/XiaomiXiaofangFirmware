@@ -12,10 +12,13 @@
 #
 # MIN_CELLS suppresses noise (sensor noise and AE pumping set one cell now and
 # then, and short 3-6 cell bursts happen on a completely empty scene). Measured
-# idle floor on this hardware is 0-1 cells with occasional 3-6 cell spikes, so
-# the default is 6 cells *and* MIN_HITS consecutive polls - a single spike must
-# not count as an event, but a person walking through sets most of the grid for
-# several seconds.
+# idle floor on this hardware is 0-1 cells with bursts that can reach 6 cells
+# on two consecutive polls, so the default is 8 cells *and* MIN_HITS=3
+# consecutive polls - a two-poll spike must not count as an event, but a person
+# walking through sets most of the grid for several seconds.
+#
+# Every event is appended to events.log (start cells and peak cells for the
+# run) so a false positive can be diagnosed later instead of guessed at.
 #
 # Snapshots are taken on the rising edge and then at most every SNAP_EVERY
 # seconds while motion continues. Every request spawns a consumer on go2rtc,
@@ -29,7 +32,7 @@ SNAP_TIMEOUT=${SNAP_TIMEOUT:-10}
 CLEAR_AFTER=${CLEAR_AFTER:-4}
 MIN_CELLS=${MIN_CELLS:-8}
 # Consecutive polls that must exceed MIN_CELLS before motion is declared.
-MIN_HITS=${MIN_HITS:-2}
+MIN_HITS=${MIN_HITS:-3}
 # Seconds after startup to ignore motion while the ISP settles (re-init throws a
 # large one-off burst that otherwise records a clip on every restart).
 STARTUP_GRACE=${STARTUP_GRACE:-20}
@@ -45,6 +48,13 @@ write_state() {
     "$1" "$2" "$3" "$4" "$5" > "$STATE_DIR/state.json"
 }
 
+# Keep a rolling record of the last events so tuning is evidence based.
+log_event() {
+  printf '%s %s\n' "$1" "$2" >> "$STATE_DIR/events.log"
+  tail -n 200 "$STATE_DIR/events.log" > "$STATE_DIR/events.log.tmp" 2>/dev/null &&
+    mv -f "$STATE_DIR/events.log.tmp" "$STATE_DIR/events.log"
+}
+
 if [ -n "$MD_THRESHOLD" ]; then
   for w in 0 1 2; do
     [ -w "/proc/isp/md/$w/threshold" ] && echo "$MD_THRESHOLD" > "/proc/isp/md/$w/threshold"
@@ -58,6 +68,7 @@ last=0
 last_snap=0
 motion_on=0
 hits=0
+peak=0
 start_ts=$(date +%s)
 
 while true; do
@@ -89,12 +100,14 @@ while true; do
   if [ "$hits" -ge "$MIN_HITS" ]; then
     last=$ts
     clear=0
+    [ "$cells" -gt "$peak" ] && peak=$cells
     write_state true "$ts" "$last" "$windows" "$cells"
 
     # Snapshot on the rising edge of an *event* (motion_on only clears once the
     # scene has been quiet for CLEAR_AFTER polls), then rate-limited while the
     # event continues. A single noisy dip must not count as a new event.
     if [ "$motion_on" -eq 0 ] || [ $((ts - last_snap)) -ge "$SNAP_EVERY" ]; then
+      [ "$motion_on" -eq 0 ] && log_event "$ts start cells=$cells windows=$windows"
       motion_on=1
       last_snap=$ts
       (
@@ -105,8 +118,10 @@ while true; do
   else
     clear=$((clear + 1))
     if [ "$clear" -ge "$CLEAR_AFTER" ]; then
+      [ "$motion_on" -eq 1 ] && log_event "$ts end peak=$peak"
       write_state false "$ts" "$last" "$windows" 0
       motion_on=0
+      peak=0
     fi
   fi
   sleep 1
