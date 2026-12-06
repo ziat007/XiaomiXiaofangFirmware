@@ -42,7 +42,7 @@ When motion occurs, `block-reports` contains non-zero values (e.g. `0x10000`).
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `MIN_CELLS` | `8` | cells that must fire to count as motion (see the noise floor below) |
+| `MIN_CELLS` | `12` | cells that must fire to count as motion (see the noise floor below) |
 | `MIN_HITS` | `3` | consecutive polls above `MIN_CELLS` before motion is declared |
 | `STARTUP_GRACE` | `20` | seconds after start where motion is ignored (the ISP re-init burst) |
 | `CLEAR_AFTER` | `4` | clean polls before motion flips back to false |
@@ -56,7 +56,7 @@ When motion occurs, `block-reports` contains non-zero values (e.g. `0x10000`).
 > which the shell collapsed to `{motion:true,ts:...}` - invalid JSON that no
 > client could parse. State is now written with `printf` and real quotes.
 
-### Why the defaults are 8 cells, 3 polls and a startup grace
+### Why the defaults are 12 cells, 3 polls and a startup grace
 
 The detector is sensitive. Sampling `block-reports` every 2 s on a completely
 static scene (a wall) gives an idle floor of **0-1 cells**, but with short
@@ -68,10 +68,16 @@ five recordings in ten minutes of an empty room, about 4 MB each.
 requires the count to stay high for two consecutive polls. Real subjects hold
 several cells for seconds; noise does not. Even that was not enough: two
 consecutive 6-cell polls do happen (measured twice), producing two clips in
-three minutes, so the default is now **8 cells over three consecutive polls**
+three minutes, so the floor moved to **8 cells over three consecutive polls**
 plus a 20 s `STARTUP_GRACE` that swallows the guaranteed burst while the ISP
-re-initialises on daemon start. If your scene is still twitchy, go to
-`MIN_CELLS=12`, or raise the driver threshold instead:
+re-initialises on daemon start.
+
+That still left about one false clip an hour on an empty room. The event log
+settled it: a hand waved in front of the camera reports `start cells=17` and
+`start cells=18` with `windows=111`, while the surviving false positives never
+exceeded the low teens. The default is therefore **12 cells over three
+consecutive polls**, which keeps a wide margin under a real subject's 17-18
+cells. If your scene is still twitchy, raise the driver threshold instead:
 
 ```sh
 echo 0x20 > /proc/isp/md/0/threshold

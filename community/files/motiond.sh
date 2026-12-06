@@ -30,7 +30,7 @@ SNAP_URL=${SNAP_URL:-http://192.168.60.37:1984/api/frame.jpeg?src=xiaofang}
 SNAP_EVERY=${SNAP_EVERY:-10}
 SNAP_TIMEOUT=${SNAP_TIMEOUT:-10}
 CLEAR_AFTER=${CLEAR_AFTER:-4}
-MIN_CELLS=${MIN_CELLS:-8}
+MIN_CELLS=${MIN_CELLS:-12}
 # Consecutive polls that must exceed MIN_CELLS before motion is declared.
 MIN_HITS=${MIN_HITS:-3}
 # Seconds after startup to ignore motion while the ISP settles (re-init throws a
