@@ -1,4 +1,4 @@
-# Talkback: audio into the camera's speaker
+﻿# Talkback: audio into the camera's speaker
 
 The Xiaofang has a speaker and a working DAC, but **stock firmware never turns the
 amplifier on**, and the vendor daemon that is supposed to do it is broken. This
@@ -126,6 +126,8 @@ calling the service produced `audiosink: client 192.168.61.100` on the camera an
 the tone was audible out of the speaker. Note the VLAN hop - Home Assistant runs
 on VLAN 61 and the camera on VLAN 30, so TCP 8004 must be allowed between them,
 the same as for the motion JSON on port 8000.
+
+Verified after a full cold boot: `/etc/talkback.sh` runs at the end of `rc.local`, loads `snx_i2s_gpio` itself, switches GPIO 7 and starts `audiosink` on 8004, so the speaker is usable without any manual steps.
 
 ## 6. Limitations
 
