@@ -43,6 +43,7 @@ Everything here was developed and tested on real hardware:
 | Camera hangs randomly (issue #38) | `watchdog.sh` reboots after 3 failed pings to the gateway, and supervises whichever RTSP server is running without ever cross-starting the other |
 | Cloud/telemetry processes still start | `inetd`, `http-tunneling-serv`, `twowayaudio`, serial `getty` disabled |
 | `sonix-proj` drops 50-70% of the frames it encodes; 720p emits a corrupt SPS | `stream-main.sh` + `snx_rtsp_server` (Live555): real 1080p at the sensor's full 20 fps - see `docs/10-snx-rtsp-server.md` |
+| Speaker is silent; `twowayaudio` never plays anything | the amp GPIO module (`snx_i2s_gpio.ko`) is never loaded - `talkback.sh` loads it and runs `audiosink` on TCP 8004, see `docs/12-talkback.md` |
 
 ## Files
 
@@ -57,7 +58,10 @@ community/
 │   ├── nightmode.sh          # installed to /etc/nightmode.sh (ISP day/night profiles, v3)
 │   ├── setmask.sh            # privacy mask helper (on/off/status)
 │   ├── stream-main.sh        # boot launcher: snx_rtsp_server + watchdog + fallback
-│   └── install-stream.sh     # one-shot installer, rewrites rc.local (backs it up)
+│   ├── install-stream.sh     # one-shot installer, rewrites rc.local (backs it up)
+│   ├── talkback.sh           # boot hook: amp GPIO + audiosink (audio into the speaker)
+│   ├── audiosink.c           # 100-line TCP -> /dev/dsp bridge (build static with the SDK)
+│   └── twa_beeps.py          # five 880 Hz beeps: quick end-to-end talkback test
 ├── docs/
 │   ├── 01-wifi-client-mode.md
 │   ├── 02-performance.md
@@ -69,7 +73,8 @@ community/
 │   ├── 08-night-mode.md       # ISP day/night profiles via /proc/isp
 │   ├── 09-research-improvements.md # full research log, 13 sections
 │   └── 10-snx-rtsp-server.md  # replace sonix-proj: real 1080p @ 20 fps, and the lockup warning
-    └── 11-recovery-and-reflash.md # reflash runbook: when the camera will not boot
+    ├── 11-recovery-and-reflash.md # reflash runbook: when the camera will not boot
+    └── 12-talkback.md          # audio into the speaker: the missing amp module, 8 kHz u8 PCM
 └── examples/
     ├── go2rtc/               # plugin-free browser viewing via go2rtc
     │   ├── compose.yaml
