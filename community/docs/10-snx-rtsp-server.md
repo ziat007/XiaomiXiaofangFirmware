@@ -114,6 +114,25 @@ device and the boot fails over to the stock server.
 Startup latency to first frame is **5-6 s** because the client waits for an IDR.
 That is normal, not a hang.
 
+**`-g` is a dead knob.** The CLI accepts it, and `stream-main.sh` passes
+`-g 10`, but the prebuilt rate controller ignores or clamps it: two 20 s probes
+with `-g 10` and with the default `gop = fps` both contained exactly **two
+keyframes**, i.e. an IDR every ~10 s. So the 5-6 s startup wait cannot be
+shortened from the command line - do not burn a reboot on it.
+
+Bitrate is a ceiling, not a fixed rate. Measured on a static scene and through
+a hand wave (six consecutive 15 s probes at `-b 6144`):
+
+| Scene | Delivered |
+|---|---|
+| static | 750-825 kbps |
+| real motion (waving) | 2994 kbps peak, falls straight back |
+
+So even a lively scene stayed under the old 4096 ceiling, but `-b 6144` leaves
+headroom for a busier view for the price of one 1.5 MB output buffer instead of
+1 MB. The default `BITRATE=4096` in `stream.conf` is fine for a quiet scene;
+raise it if you watch a busy one.
+
 Recommended profile, and the one shipped in `stream.conf`:
 **1920x1080 @ 20 fps, `-b 4096 -Q 10 -i 20`**.
 
