@@ -50,6 +50,7 @@ When motion occurs, `block-reports` contains non-zero values (e.g. `0x10000`).
 | `SNAP_TIMEOUT` | `10` | `wget -T` value for the snapshot request |
 | `KEEP_SNAPS` | `5` | snapshots retained on disk |
 | `MD_THRESHOLD` | *(empty)* | if set (e.g. `0x20`), written to all 3 windows at start |
+| `MD_MASK` | *(empty)* | six hex words; cells to ignore (see below) |
 | `SNAP_URL` | go2rtc `frame.jpeg` | where snapshots come from |
 
 > **Fixed in v3:** earlier versions built the JSON with `echo "{\"motion\":...}"`,
@@ -84,6 +85,24 @@ echo 0x20 > /proc/isp/md/0/threshold
 echo 0x20 > /proc/isp/md/1/threshold
 echo 0x20 > /proc/isp/md/2/threshold
 ```
+
+## Ignoring part of the frame (`MD_MASK`)
+
+The whole 16x12 grid is sampled, so a tree, a road or a screen that flickers
+will fire the detector forever. Each of the three windows has a `block-masks`
+node with the **same packing as the privacy mask** (see doc 08): six 32-bit
+words, row-major, LSB first, `word = row / 2`, `bit = (row % 2) * 16 + col`.
+Setting a bit tells the engine to skip that cell.
+
+```sh
+MD_MASK="0xffff 0xffff 0x0 0x0 0x0 0x0"   # ignore the top two rows
+```
+
+`motiond.sh` writes the six words into `block-masks` of all three windows at
+startup when `MD_MASK` is non-empty; leaving it empty keeps the driver values.
+Because the grid is coarse (120x90 px cells at 1080p), masking is a blunt
+instrument - prefer raising `MIN_CELLS` first, and mask only when the offender
+sits in a fixed part of the frame.
 
 ## Event log (tuning without guesswork)
 

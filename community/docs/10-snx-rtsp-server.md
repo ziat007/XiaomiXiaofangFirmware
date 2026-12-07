@@ -231,11 +231,23 @@ Layout on the SD card:
 /media/mmcblk0p1/deploy/
   snx_rtsp_server      # patched binary
   lib/                 # the five .so files above
-  stream.conf          # profile: RES, FPS, ISP_FPS, BITRATE, QUEUE, PORT, ...
+  stream.conf          # profile: RES, FPS, ISP_FPS, BITRATE, QUEUE, GOP, FLIP, PORT, ...
   rtsp_auth            # cam:<random>, generated on device, never committed
-  stream.log           # launcher + server output
+  audiosink            # talkback listener (see doc 12)
   DISABLE_SNX          # create this to force sonix-proj at next boot
+  DISABLE_TALKBACK     # create this to stop the watchdog restarting talkback
 ```
+
+The server log lives at **`/tmp/stream.log`**, not on the SD card: the server is
+chatty and a card that never unmounts is a card that wears out. Read it over telnet
+(`tail -n 40 /tmp/stream.log`) or copy it off before rebooting, since `/tmp` is tmpfs.
+
+`stream.conf` also carries two knobs that are not server flags:
+
+| Key | Meaning |
+|---|---|
+| `GOP` | passed as `-g`; measured as **inert** - the prebuilt rate controller keeps keyframes ~10 s apart whatever you ask for |
+| `FLIP` | `0`–`3`, applied to `/proc/isp/mirror-flip/mode` before the server starts (bit 0 mirrors horizontally). It also mirrors the motion grid and privacy mask - set it before placing masks |
 
 The installer rewrites exactly two things in `rc.local`, keeping a backup at
 `/etc/init.d/rc.local.pre-snx`:
@@ -247,6 +259,15 @@ The installer rewrites exactly two things in `rc.local`, keeping a backup at
 
 Roll back with `cp -f /etc/init.d/rc.local.pre-snx /etc/init.d/rc.local` (or just
 create `DISABLE_SNX` on the SD card and reboot).
+
+Two boot-time trims are worth doing by hand while you are in `rc.local`:
+
+* `ntpdate` points at the router (`192.168.30.1`) instead of `pool.ntp.org` - the
+  camera has no working resolver at that point in boot, and the local gateway is a
+  stratum-2 server, so the step succeeds in ~0.1 s instead of timing out.
+* the WiFi `sleep 10` after association drops to `sleep 4`. Measured boot to
+  reachable RTSP went from ~150 s to **~105 s**. Do not cut it further: the
+  association needs a couple of seconds before `udhcpc` asks for a lease.
 
 ## 7. **The failure mode: never restart the pipeline in place**
 

@@ -40,6 +40,13 @@ KEEP_SNAPS=${KEEP_SNAPS:-5}
 # Optional: force a threshold on every window (hex, e.g. 0x20). Empty = leave
 # whatever the driver/WebAdmin configured.
 MD_THRESHOLD=${MD_THRESHOLD:-}
+# Optional: six hex words (the same row-major LSB-first packing the privacy
+# mask uses: word = row/2, bit = (row%2)*16 + col) written to each window's
+# block-masks. Masked cells are excluded from block-reports by the driver, so
+# permanent noise sources (a road, a tree, a swinging cable) stop counting
+# towards MIN_CELLS without blinding the whole window. Empty = leave as is.
+# Example, ignore the top two rows:    MD_MASK="0xffff 0xffff 0x0 0x0 0x0 0x0"
+MD_MASK=${MD_MASK:-}
 
 mkdir -p "$STATE_DIR"
 
@@ -58,6 +65,12 @@ log_event() {
 if [ -n "$MD_THRESHOLD" ]; then
   for w in 0 1 2; do
     [ -w "/proc/isp/md/$w/threshold" ] && echo "$MD_THRESHOLD" > "/proc/isp/md/$w/threshold"
+  done
+fi
+
+if [ -n "$MD_MASK" ]; then
+  for w in 0 1 2; do
+    [ -w "/proc/isp/md/$w/block-masks" ] && echo "$MD_MASK" > "/proc/isp/md/$w/block-masks"
   done
 fi
 

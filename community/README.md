@@ -44,6 +44,8 @@ Everything here was developed and tested on real hardware:
 | Cloud/telemetry processes still start | `inetd`, `http-tunneling-serv`, `twowayaudio`, serial `getty` disabled |
 | `sonix-proj` drops 50-70% of the frames it encodes; 720p emits a corrupt SPS | `stream-main.sh` + `snx_rtsp_server` (Live555): real 1080p at the sensor's full 20 fps - see `docs/10-snx-rtsp-server.md` |
 | Speaker is silent; `twowayaudio` never plays anything | the amp GPIO module (`snx_i2s_gpio.ko`) is never loaded - `talkback.sh` loads it and runs `audiosink` on TCP 8004, see `docs/12-talkback.md` |
+| Cron edits vanish after a reboot | `/var/spool` is tmpfs - rc.local recreates the crontab from `/etc/web/cron.hourly`, which is the file to edit |
+| Motion fires at an empty room, image is soft, night has an IR colour cast | `MIN_CELLS=12` over three polls with a 20 s startup grace, per-profile MD thresholds, sharpness 6, monochrome night, and a `MD_MASK` / privacy-mask grid - see `docs/07-motion-detection.md` and `docs/08-night-mode.md` |
 
 ## Files
 
@@ -55,9 +57,10 @@ community/
 │   ├── watchdog.sh           # installed to /etc/watchdog.sh by apply.sh
 │   ├── udhcpd.conf           # installed to /etc/udhcpd.conf (AP fallback DHCP)
 │   ├── motiond.sh            # installed to /etc/motiond.sh (ISP motion daemon)
-│   ├── nightmode.sh          # installed to /etc/nightmode.sh (ISP day/night profiles, v3)
+│   ├── nightmode.sh          # installed to /etc/nightmode.sh (ISP profiles + per-profile MD thresholds)
 │   ├── setmask.sh            # privacy mask helper (on/off/status)
-│   ├── stream-main.sh        # boot launcher: snx_rtsp_server + watchdog + fallback
+│   ├── stream-main.sh        # boot launcher: snx_rtsp_server + watchdog + fallback + FLIP
+│   ├── stream.conf           # the launcher's profile: RES, FPS, BITRATE, QUEUE, GOP, FLIP
 │   ├── install-stream.sh     # one-shot installer, rewrites rc.local (backs it up)
 │   ├── talkback.sh           # boot hook: amp GPIO + audiosink (audio into the speaker)
 │   ├── audiosink.c           # 100-line TCP -> /dev/dsp bridge (build static with the SDK)

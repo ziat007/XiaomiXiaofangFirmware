@@ -15,15 +15,23 @@ applies a profile based on the current hour:
 |---|---|---|---|---|---|---|---|---|---|---|
 | 6–15 | Day | on | on (exp 0x7a120, gain 0x780) | 0x40 (64) | 0x40 (64) | 0x20 (32) | 6 | 8 | 0x2 | 0x10 |
 | 16–17 | Twilight | on | on (exp 0x7a120, gain 0x1200) | 0x30 (48) | 0x48 (72) | 0x24 (36) | 6 | 6 | 0x3 | 0x10 |
-| 0–5, 18–23 | Night (IR-optimized) | off | off (fixed exp 0x100000, gain 0x1200) | 0x14 (20) | 0x48 (72) | 0x28 (40) | 5 | 5 | 0x6 | 0x10 |
+| 0–5, 18–23 | Night (IR-optimized) | off | off (fixed exp 0x100000, gain 0x1200) | 0x0 (0) | 0x48 (72) | 0x28 (40) | 5 | 5 | 0x6 | 0x10 |
 
 Sharpness is at its maximum in daylight: `/proc/isp/filter/sharpness` **clamps at 0x6**,
 anything higher is silently truncated. At 1080p the difference between the stock 0x3 and
 0x6 is obvious on edge detail (cables, wall texture), so the day and twilight profiles use
 the maximum and the night profile uses 5 to avoid amplifying sensor noise.
 
-Night profile: AWB off (prevents IR color tint), low saturation (IR is near-monochrome),
-higher brightness/contrast/sharpness, lower min_fps (longer exposure for dark scenes).
+Night profile: AWB off (prevents IR color tint), **saturation 0** because with no
+IR-cut filter the night image is monochrome anyway and any residual colour is just
+IR bleed, higher brightness/contrast/sharpness, lower min_fps (longer exposure for
+dark scenes).
+
+The three profiles also retune the **motion-detection thresholds** (`/proc/isp/md/0`
+and `/proc/isp/md/1`, the two windows that carry the picture): `0x10` in daylight,
+`0x18` at twilight and `0x20` at night. Night gain is high, so the same scene produces
+far more block reports; raising the driver threshold keeps the detector honest
+instead of pushing `MIN_CELLS` up for everyone (see doc 07).
 
 ## Running it
 
@@ -32,11 +40,43 @@ higher brightness/contrast/sharpness, lower min_fps (longer exposure for dark sc
 - Manual: `/bin/sh /etc/nightmode.sh` — applies the profile for the current hour.
 - Verify: `cat /proc/isp/awb/enable` (0x0 = night, 0x1 = day), `cat /proc/isp/filter/saturation`.
 
+> **Cron lives in `/etc/web/cron.hourly`, not in `/var/spool`.** `/var/spool` is a
+> tmpfs and rc.local recreates `/var/spool/cron/crontabs/root` from
+> `/etc/web/cron.hourly` on every boot, so an edit to the spool file silently
+> disappears at the next reboot. Change `/etc/web/cron.hourly` and copy it over.
+
 ## Tuning
 
 Edit `/etc/nightmode.sh` and adjust the hex values (contrast 0x00–0x40, saturation 0x00–0x7f,
 brightness 0x00–0x7f, sharpness 0–6, hue 0x00–0xff, gamma 0x00–0xff, min_fps integer).
 Re-run `/bin/sh /etc/nightmode.sh` to apply immediately.
+
+## Orientation: `mirror-flip`
+
+`/proc/isp/mirror-flip/mode` accepts `0x0`–`0x3` (bit 0 mirrors horizontally, bit 1
+vertically) and takes effect immediately - `0x3` visibly rotates the whole image.
+`stream-main.sh` applies it at boot from `FLIP=0` in `stream.conf` (see doc 10), so a
+camera mounted upside down needs no code change.
+
+Two things move with the flip: **the motion-detection cell grid and the privacy-mask
+coordinates are mirrored too**, so a mask or `MD_MASK` written before changing `FLIP`
+will cover the wrong half of the frame. Set the orientation first, then place masks.
+
+## What cannot be tuned from userspace: the IQ table
+
+`/proc/isp/iq/` looks promising (`dump`, `enable`, `iq`, `nra`, `nrn`, `reload`) and
+the ISP's tuned blob is present at `/root/etc_default/firmware/sc2135/IQ.bin`
+(130,281 bytes). It does not work:
+
+- writing the blob to `/proc/isp/iq/iq`, then `0x1` to `enable`, then `0x1` to
+  `reload`, leaves `enable` reading **`0x0`**;
+- a single-register text write (`echo "1084 00000012" > /proc/isp/iq/iq`) does not
+  change `dump`, which still prints `1084 00000000`;
+- `dump` itself emits a 0x1000–0x127c register table, so the interface is real but
+  write-protected in this build.
+
+Do not burn reboots on this: the IQ nodes are read-only in practice. Image tuning has
+to go through `/proc/isp/filter/*`, `nr3d`, `drc` and the AE/AWB nodes.
 
 ## Privacy mask (decoded, with a helper)
 

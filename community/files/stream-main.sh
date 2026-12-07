@@ -17,7 +17,10 @@
 
 DEPLOY=/media/mmcblk0p1/deploy
 CONF=$DEPLOY/stream.conf
-LOG=$DEPLOY/stream.log
+# Log to tmpfs, not the SD card: this file is appended on every boot and the
+# card is the only persistent store we have (firmware lives on cramfs + jffs2).
+# Losing the log on reboot is cheaper than wearing the card out.
+LOG=/tmp/stream.log
 ATTEMPT=$DEPLOY/.attempt
 STABLE=$DEPLOY/.stable
 
@@ -32,9 +35,18 @@ FPS=20
 ISP_FPS=20
 BITRATE=4096
 QUEUE=10
+# Keyframe interval in frames. Default in snx_rtsp_server is the fps (1 s at 20).
+# 10 halves the wait for the first IDR a new viewer needs.
+GOP=10
 PORT=554
 PATH_URL=media/stream1
 WATCHDOG=0
+# Image orientation, 0-3: bit0 mirrors horizontally, bit1 mirrors vertically.
+# Written to /proc/isp/mirror-flip/mode before the server starts, so a
+# ceiling- or wall-mounted camera can be corrected without touching the ISP
+# by hand. It also flips the motion-cell grid and the privacy mask, so masks
+# must be set in the flipped coordinate space.
+FLIP=0
 AUTH_FILE=$DEPLOY/rtsp_auth
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG"; }
@@ -96,7 +108,17 @@ sync
 # sensor's configured mode (0x14 = 20 fps) as soon as the codec opens the
 # pipeline, so 20 fps is a hard ceiling at every resolution on this SoC.
 
-ARGS="-W $W -H $H -F $FPS -i $ISP_FPS -b $BITRATE -Q $QUEUE -a -u $PATH_URL -P $PORT"
+# Orientation, before the encoder starts. 0x1 mirrors horizontally, 0x2
+# vertically, 0x3 both. Applied live, so it also takes effect without a reboot.
+if [ -w /proc/isp/mirror-flip/mode ]; then
+    eval "cur=\$(cat /proc/isp/mirror-flip/mode)"
+    if [ "$cur" != "0x$FLIP" ] && [ "$cur" != "$FLIP" ]; then
+        echo "0x$FLIP" > /proc/isp/mirror-flip/mode
+        log "mirror-flip set to 0x$FLIP"
+    fi
+fi
+
+ARGS="-W $W -H $H -F $FPS -i $ISP_FPS -b $BITRATE -Q $QUEUE -g $GOP -a -u $PATH_URL -P $PORT"
 if [ -s "$AUTH_FILE" ]; then
     ARGS="$ARGS -A $(cat "$AUTH_FILE")"
 fi
