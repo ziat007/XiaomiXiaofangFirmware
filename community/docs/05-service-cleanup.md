@@ -64,3 +64,70 @@ Use instead:
 * VLC desktop → `rtsp://<ip>:554/media/stream2`
 * go2rtc (`../examples/go2rtc/`) → browser viewing over WebRTC/HLS/MJPEG with no
   plugin at all
+
+## Exposure hardening
+
+`apply.sh` removes the vendor cloud client, but the camera is still an embedded
+box with a **root telnet daemon on a fixed password** and boa basic auth on every
+URL. Two independent layers keep that off everything except the machines that
+actually need it.
+
+### On the camera: narrow inbound filter
+
+`files/firewall.sh` restricts exactly four ports to the admin/application
+networks and drops them from everywhere else:
+
+| Port | Service | Allowed from |
+|---|---|---|
+| 23 | telnet | `192.168.0.0/24`, `192.168.60.0/24`, `192.168.61.0/24` |
+| 8000 | boa (WebAdmin + `/motion/state.json`) | same |
+| 554 | RTSP | same |
+| 8004 | talkback `audiosink` | same |
+
+```sh
+iptables -F INPUT                      # image boots with an empty table
+# ACCEPT -p tcp -s <net> --dport <port>  for every net x port
+# DROP   -p tcp --dport <port>           for every port
+```
+
+Deliberate choices:
+
+- **Only those four ports are filtered.** The INPUT policy stays `ACCEPT`, so a
+  mistake cannot make the camera unreachable through some unrelated path, and
+  outbound/established traffic is untouched.
+- **Rules are rebuilt from scratch on every run**, so the script is idempotent and
+  safe to call at boot; it ends up as 18 rules (3 nets x 4 ports + 4 drops).
+- Installed as `/etc/firewall.sh` (chmod 755) and called from the **end of
+  `/etc/init.d/rc.local`**. `/var/spool` does not survive a reboot, so cron is the
+  wrong place; `rc.local` is where the rest of the boot services live.
+- Allowed networks are VLAN 0 (admin), VLAN 60 (dockge/go2rtc + pre-roll service)
+  and VLAN 61 (Home Assistant).
+
+Verify it survived a cold boot with `iptables -L INPUT -n | head`, or simply
+confirm that a host outside those networks cannot open port 23.
+
+### On the router: no outbound internet
+
+The camera has no business talking to the internet, and it is the only device on
+its VLAN that should be isolated. On OPNsense the interface is `opt4` (VLAN 30),
+and the rules for that host are, in order:
+
+1. **pass** `192.168.30.50` → `192.168.0.0/16` (all local VLANs, so go2rtc, Home
+   Assistant, NTP and the admin LAN still work);
+2. **block** `192.168.30.50` → `any`, logged;
+3. the existing catch-all pass for the rest of the VLAN.
+
+```text
+seq 1203  pass   192.168.30.50 -> 192.168.0.0/16
+seq 1303  block  192.168.30.50 -> any            (log)
+...       pass   VLAN 30 net    -> any
+```
+
+Keep the block scoped to the single address: the same VLAN carries the Matter
+server, a SwitchBot hub, ESP32 Bluetooth proxies and the Yeelight bulbs, which do
+need the internet. New rules land at the bottom, so the block has to be moved
+above the VLAN catch-all pass.
+
+Confirmed on the camera: `ping 8.8.8.8` is 100 % loss while dockge, Home
+Assistant and the gateway all answer, and NTP still synchronises from the local
+server (stratum 2).

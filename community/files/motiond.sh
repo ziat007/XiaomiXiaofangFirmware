@@ -8,14 +8,21 @@
 # cell exceeds that window's threshold.
 #
 # state.json is polled by Home Assistant (boa serves /tmp/motion at /motion):
-#   {"motion":true,"ts":1759...,"last_motion":1759...,"windows":"010","cells":3}
+#   {"motion":true,"ts":1759...,"last_motion":1759...,"windows":"010",
+#    "cells":3,"uptime":3600,"memfree":14708,"load":"0.42","fps":20,
+#    "svc":1,"talk":1}
+# The last six fields are camera health: uptime in seconds, MemFree in kB, the
+# 1-minute load average, the fps the video server last reported, whether
+# snx_rtsp_server runs and whether the talkback sink runs. They are refreshed
+# every HEALTH_EVERY polls even when nothing moves, so Home Assistant can tell
+# "no motion" apart from "the camera is wedged" without a second request.
 #
 # MIN_CELLS suppresses noise (sensor noise and AE pumping set one cell now and
 # then, and short 3-6 cell bursts happen on a completely empty scene). Measured
 # idle floor on this hardware is 0-1 cells with bursts that can reach 6 cells
-# on two consecutive polls, so the default is 8 cells *and* MIN_HITS=3
-# consecutive polls - a two-poll spike must not count as an event, but a person
-# walking through sets most of the grid for several seconds.
+# on two consecutive polls, so the default is 12 cells *and* MIN_HITS=3
+# consecutive polls - a two-poll spike must not count as an event, and a real
+# person walking through sets 17-18 cells for several seconds.
 #
 # Every event is appended to events.log (start cells and peak cells for the
 # run) so a false positive can be diagnosed later instead of guessed at.
@@ -37,6 +44,8 @@ MIN_HITS=${MIN_HITS:-3}
 # large one-off burst that otherwise records a clip on every restart).
 STARTUP_GRACE=${STARTUP_GRACE:-20}
 KEEP_SNAPS=${KEEP_SNAPS:-5}
+# Polls between health refreshes of state.json (1 poll = ~1 s).
+HEALTH_EVERY=${HEALTH_EVERY:-10}
 # Optional: force a threshold on every window (hex, e.g. 0x20). Empty = leave
 # whatever the driver/WebAdmin configured.
 MD_THRESHOLD=${MD_THRESHOLD:-}
@@ -50,9 +59,34 @@ MD_MASK=${MD_MASK:-}
 
 mkdir -p "$STATE_DIR"
 
+# Health values, refreshed by health() and embedded in every state write.
+up=0
+mf=0
+ld=0.00
+fps=0
+svc=0
+tlk=0
+
+health() {
+  up=$(cut -d. -f1 /proc/uptime 2>/dev/null)
+  mf=$(sed -n 's/^MemFree: *\([0-9]*\).*/\1/p' /proc/meminfo 2>/dev/null | head -n 1)
+  ld=$(cut -d' ' -f1 /proc/loadavg 2>/dev/null)
+  # The video server prints "out ... fps: N, bandwidth: ..." once per second.
+  # sed keeps every match, tail keeps the newest one.
+  fps=$(sed -n 's/.*fps: *\([0-9][0-9]*\).*/\1/p' /tmp/stream.log 2>/dev/null | tail -n 1)
+  svc=0
+  ps | grep -q '[s]nx_rtsp_server' && svc=1
+  tlk=0
+  ps | grep -q '[a]udiosink' && tlk=1
+  [ -z "$up" ] && up=0
+  [ -z "$mf" ] && mf=0
+  [ -z "$ld" ] && ld=0.00
+  [ -z "$fps" ] && fps=0
+}
+
 write_state() {
-  printf '{"motion":%s,"ts":%s,"last_motion":%s,"windows":"%s","cells":%s}\n' \
-    "$1" "$2" "$3" "$4" "$5" > "$STATE_DIR/state.json"
+  printf '{"motion":%s,"ts":%s,"last_motion":%s,"windows":"%s","cells":%s,"uptime":%s,"memfree":%s,"load":"%s","fps":%s,"svc":%s,"talk":%s}\n' \
+    "$1" "$2" "$3" "$4" "$5" "$up" "$mf" "$ld" "$fps" "$svc" "$tlk" > "$STATE_DIR/state.json"
 }
 
 # Keep a rolling record of the last events so tuning is evidence based.
@@ -74,6 +108,7 @@ if [ -n "$MD_MASK" ]; then
   done
 fi
 
+health
 write_state false 0 0 "000" 0
 
 clear=0
@@ -82,6 +117,7 @@ last_snap=0
 motion_on=0
 hits=0
 peak=0
+n=0
 start_ts=$(date +%s)
 
 while true; do
@@ -137,5 +173,18 @@ while true; do
       peak=0
     fi
   fi
+
+  # Refresh health on a fixed cadence so state.json never goes stale while the
+  # scene is quiet - an unchanging ts is then a real signal, not idleness.
+  n=$((n + 1))
+  if [ $((n % $HEALTH_EVERY)) -eq 0 ]; then
+    health
+    if [ "$motion_on" -eq 1 ]; then
+      write_state true "$ts" "$last" "$windows" "$cells"
+    else
+      write_state false "$ts" "$last" "$windows" 0
+    fi
+  fi
+
   sleep 1
 done

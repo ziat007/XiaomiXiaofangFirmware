@@ -25,11 +25,13 @@ When motion occurs, `block-reports` contains non-zero values (e.g. `0x10000`).
 - `/etc/motiond.sh` - a shell daemon that polls all 3 windows every second and
   writes `/tmp/motion/state.json`:
   ```json
-  {"motion":true,"ts":1796465597,"last_motion":1796465597,"windows":"010","cells":2}
+  {"motion":true,"ts":1796465597,"last_motion":1796465597,"windows":"010","cells":2,
+   "uptime":4925,"memfree":18320,"load":"0.42","fps":20,"svc":1,"talk":1}
   ```
   `windows` is a 3-character flag string (one per ISP window) and `cells` is how
   many of the 192 grid cells fired. Motion stays `true` until 4 consecutive clean
-  polls, then flips to `false`.
+  polls, then flips to `false`. The last six keys are health telemetry (see
+  *Health telemetry* below).
 - Snapshots: taken on the rising edge of a motion event and then at most every
   `SNAP_EVERY` (10) seconds, with `wget -T 10`, keeping the newest 5 in
   `/tmp/motion/snap_<epoch>.jpg`. The timeout matters - an untimed request leaves
@@ -47,6 +49,7 @@ When motion occurs, `block-reports` contains non-zero values (e.g. `0x10000`).
 | `STARTUP_GRACE` | `20` | seconds after start where motion is ignored (the ISP re-init burst) |
 | `CLEAR_AFTER` | `4` | clean polls before motion flips back to false |
 | `SNAP_EVERY` | `10` | minimum seconds between snapshots during one event |
+| `HEALTH_EVERY` | `10` | polls between refreshes of the health fields (`uptime`/`memfree`/`load`/`fps`/`svc`/`talk`) |
 | `SNAP_TIMEOUT` | `10` | `wget -T` value for the snapshot request |
 | `KEEP_SNAPS` | `5` | snapshots retained on disk |
 | `MD_THRESHOLD` | *(empty)* | if set (e.g. `0x20`), written to all 3 windows at start |
@@ -119,6 +122,39 @@ cells fired in that poll, and `peak` is the highest count seen before the event
 cleared. A false positive looks like `start cells=8` that never exceeds 8; a
 real subject usually peaks well above the trigger value. That is the difference
 between tuning blind and tuning from evidence.
+
+## Health telemetry (v3.5)
+
+`state.json` carries six extra fields so a single 2-second poll tells you both
+"was there motion" and "is the camera healthy":
+
+| Field | Source | Notes |
+|---|---|---|
+| `uptime` | `/proc/uptime` | seconds since boot; a small number means it rebooted |
+| `memfree` | `/proc/meminfo` `MemFree` | kB; the camera has ~19 MB free when idle |
+| `load` | `/proc/loadavg` field 1 | 1-minute average, **a string** |
+| `fps` | last `fps: N` in `/tmp/stream.log` | what `snx_rtsp_server` actually achieved |
+| `svc` | `ps | grep snx_rtsp_server` | `1` = video server alive |
+| `talk` | `ps | grep audiosink` | `1` = talkback sink alive |
+
+They are recomputed every `HEALTH_EVERY` polls (default 10 ≈ 10 s) and cached in
+between, because each one costs a `cat` of `/proc` or a `ps` sweep — cheap on a
+1 Hz loop, but there is no reason to do it four times a second.
+
+Why this beats watching motion alone:
+
+- **`fps` collapsing to 0-2 while `svc=1`** is the classic wedged-encoder state;
+  the process is alive, the stream is not. Only a reboot fixes it (never restart
+  the stream in place — see `docs/03-rtsp-streams.md`).
+- **`svc=0`** means the video server died and the camera is dark even though the
+  web UI still answers.
+- **`talk=0`** means only the speaker is broken, which is easy to mistake for a
+  network problem when a TTS message silently plays into nothing.
+- **`uptime` dropping** is a reboot you did not do — the watchdog, a brownout or
+  the ISP driver panicking.
+
+`/tmp/stream.log` is the same file the watchdog caps at 1 MB (`files/watchdog.sh`),
+which is why `fps` keeps working for weeks without filling the tmpfs.
 
 ## Home Assistant integration
 

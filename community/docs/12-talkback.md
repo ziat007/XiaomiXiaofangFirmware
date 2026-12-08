@@ -129,6 +129,59 @@ the same as for the motion JSON on port 8000.
 
 Verified after a full cold boot: `/etc/talkback.sh` runs at the end of `rc.local`, loads `snx_i2s_gpio` itself, switches GPIO 7 and starts `audiosink` on 8004, so the speaker is usable without any manual steps.
 
+### Text to speech from Home Assistant
+
+Typing into a helper is nicer than copying WAV files around. The working chain is:
+
+```
+input_text.xiaofang_say  ->  shell_command.xiaofang_say_tts  ->  /config/xiaofang_say.sh
+                         ->  python3 downloads Google TTS mp3
+                         ->  ffmpeg -f u8 -ar 8000 -ac 1 tcp://<camera>:8004
+```
+
+```yaml
+# configuration.yaml
+shell_command:
+  xiaofang_say_tts: >-
+    sh /config/xiaofang_say.sh '{{ states('input_text.xiaofang_say') }}'
+```
+
+`files/xiaofang_say.sh` takes the phrase as `$1`, fetches the MP3 with `python3`,
+and pipes it through ffmpeg. Two things are easy to get wrong:
+
+- **ffmpeg in the Home Assistant core container cannot open HTTPS URLs** — it
+  exits with `return code: 8`. Do the download in `python3` (or `curl`) and give
+  ffmpeg a local file.
+- **The core container has no `curl`**; ffmpeg comes from the container image,
+  while the HAOS host is the reverse (curl, no ffmpeg). `python3` + ffmpeg in the
+  container is the combination that needs no extra packages.
+
+The phrase is single-quoted in the YAML template, so keep it ASCII; anything
+exotic should be written to the helper from an automation that already has the
+text escaped. ffmpeg logs to `/config/say.log` (one line per run plus the usual
+banner), which is the quickest way to tell a download failure from a network one.
+
+Wire it to a script so it can be called by name and accepts a message:
+
+```yaml
+script:
+  xiaofang_say:
+    alias: "Xiaofang: say"
+    mode: single
+    fields:
+      message: {required: true, selector: {text: {}}}
+    sequence:
+      - action: input_text.set_value
+        target: {entity_id: input_text.xiaofang_say}
+        data: {value: "{{ message }}"}
+      - action: shell_command.xiaofang_say_tts
+        data: {}
+```
+
+Because the script lives in `scripts.yaml`, `configuration.yaml` needs
+`script: !include scripts.yaml` — without that line the script is saved by the UI
+but never loaded, and `script.xiaofang_say` does not exist.
+
 ## 6. Limitations
 
 - **One-way only.** The camera's microphone is a separate capture path; this

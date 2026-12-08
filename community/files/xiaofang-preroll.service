@@ -1,0 +1,17 @@
+[Unit]
+Description=Xiaofang pre-roll clip service
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+Environment=SRC=rtsp://127.0.0.1:8554/xiaofang
+Environment=PORT=8750
+ExecStart=/usr/bin/python3 /opt/xiaofang-preroll/preroll.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

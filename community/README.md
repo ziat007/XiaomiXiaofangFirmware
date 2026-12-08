@@ -55,8 +55,9 @@ community/
 ├── revert.sh                 # restores the pre-patch files
 ├── files/
 │   ├── watchdog.sh           # installed to /etc/watchdog.sh by apply.sh
+│   ├── firewall.sh           # installed to /etc/firewall.sh (port filter, rc.local)
 │   ├── udhcpd.conf           # installed to /etc/udhcpd.conf (AP fallback DHCP)
-│   ├── motiond.sh            # installed to /etc/motiond.sh (ISP motion daemon)
+│   ├── motiond.sh            # installed to /etc/motiond.sh (ISP motion daemon + health JSON)
 │   ├── nightmode.sh          # installed to /etc/nightmode.sh (ISP profiles + per-profile MD thresholds)
 │   ├── setmask.sh            # privacy mask helper (on/off/status)
 │   ├── stream-main.sh        # boot launcher: snx_rtsp_server + watchdog + fallback + FLIP
@@ -64,20 +65,24 @@ community/
 │   ├── install-stream.sh     # one-shot installer, rewrites rc.local (backs it up)
 │   ├── talkback.sh           # boot hook: amp GPIO + audiosink (audio into the speaker)
 │   ├── audiosink.c           # 100-line TCP -> /dev/dsp bridge (build static with the SDK)
-│   └── twa_beeps.py          # five 880 Hz beeps: quick end-to-end talkback test
+│   ├── twa_beeps.py          # five 880 Hz beeps: quick end-to-end talkback test
+│   ├── xiaofang_say.sh       # HA helper: phrase -> Google TTS -> speaker (python3 + ffmpeg)
+│   ├── xiaofang_clip.sh      # HA helper: fetch a pre-roll clip, fall back to live recording
+│   ├── preroll.py            # dockge pre-roll service: segment ring + /clip endpoint
+│   └── xiaofang-preroll.service # systemd unit for preroll.py
 ├── docs/
 │   ├── 01-wifi-client-mode.md
 │   ├── 02-performance.md
 │   ├── 03-rtsp-streams.md
 │   ├── 04-flash-backup.md
-│   ├── 05-service-cleanup.md
-│   ├── 06-home-assistant.md  # camera entity, motion, dashboard, automation
-│   ├── 07-motion-detection.md # on-device ISP motion detection (no binary)
-│   ├── 08-night-mode.md       # ISP day/night profiles via /proc/isp
-│   ├── 09-research-improvements.md # full research log, 13 sections
-│   └── 10-snx-rtsp-server.md  # replace sonix-proj: real 1080p @ 20 fps, and the lockup warning
-    ├── 11-recovery-and-reflash.md # reflash runbook: when the camera will not boot
-    └── 12-talkback.md          # audio into the speaker: the missing amp module, 8 kHz u8 PCM
+│   ├── 05-service-cleanup.md   # services/ports, plus exposure hardening (iptables, egress)
+│   ├── 06-home-assistant.md    # camera entity, motion, health, pre-roll clips, automation
+│   ├── 07-motion-detection.md  # on-device ISP motion detection + health telemetry (no binary)
+│   ├── 08-night-mode.md        # ISP day/night profiles via /proc/isp
+│   ├── 09-research-improvements.md # full research log, 14 sections
+│   ├── 10-snx-rtsp-server.md   # replace sonix-proj: real 1080p @ 20 fps, and the lockup warning
+│   ├── 11-recovery-and-reflash.md # reflash runbook: when the camera will not boot
+│   └── 12-talkback.md          # audio into the speaker: the missing amp module, 8 kHz u8 PCM
 └── examples/
     ├── go2rtc/               # plugin-free browser viewing via go2rtc
     │   ├── compose.yaml

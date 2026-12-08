@@ -58,6 +58,8 @@ launched to investigate further improvements for the GrumpyMeow firmware.
 
 ## 4. Suggested Improvements (ranked)
 
+Several of these are now deployed rather than suggested — motion tuning (4.2), recording on motion (4.5), RAM/services cleanup (4.6) and two-way audio (4.7) all ship in the current build. See [§14](#14-hardening-and-observability-batch-implemented) for what was actually built and measured.
+
 ### 4.1 Hardware OSD motion icon (easy, low CPU)
 - `/proc/isp/osd/` supports text, timestamp, templates, per-line overlays, transparency
 - Motion daemon can write `/proc/isp/osd/txt` on motion to render a hardware overlay
@@ -295,3 +297,54 @@ The encoder produces 20 fps for both streams, but the RTSP sender delivers only 
 3. Re-measure stream1 and stream3
 4. If MJPEG still regressed, revert rc.ini to `.pre-tune` backup
 5. If 1080p improved but MJPEG regressed, consider separate rc.ini profiles
+
+## 14. Hardening and observability batch (implemented)
+
+This is the batch that turned the research above into a running, monitored camera. Everything here is deployed on the device or in Home Assistant and is documented in detail in the topic docs.
+
+### 14.1 No outbound internet (camera only)
+
+The camera is blocked from leaving the LAN on the router, not on the device. In OPNsense this is three rules on the VLAN 30 interface (`opt4`), in order:
+
+| # | Action | Source | Destination | Notes |
+|---|--------|--------|-------------|-------|
+| 1203 | pass | 192.168.30.50 | 192.168.0.0/16 | LAN, VLANs, HA, dockge |
+| 1303 | block (log) | 192.168.30.50 | any | the egress block |
+| - | pass | VLAN 30 net | any | pre-existing catch-all, must stay **after** 1303 |
+
+Two things that will bite you:
+
+- **Scope it to the address, not the VLAN.** VLAN 30 also carries the Matter server, a SwitchBot hub, the ESP32 Bluetooth proxies and the Yeelight bulbs. Blocking the whole interface takes all of them offline.
+- **New OPNsense rules land at the bottom**, so a freshly added block sits below the VLAN catch-all and does nothing. Move it above, or delete and re-add the catch-all.
+
+Verification from the camera: `ping 8.8.8.8` is 100 % loss while `192.168.60.37` (dockge), `192.168.61.100` (HA) and `192.168.30.1` answer, and NTP still syncs against the local server at stratum 2. Nothing on the camera depends on the internet — the cloud apps are already disabled, so the only effect is that a compromised camera cannot phone home.
+
+### 14.2 Boot-persistent inbound filter
+
+`files/firewall.sh` narrows the four exposed ports (23, 8000, 554, 8004) to the three service networks and drops them from everywhere else, while deliberately leaving the INPUT policy on ACCEPT so a mistake cannot lock you out. Rules are rebuilt from scratch every boot and `rc.local` calls the script at the end of the boot sequence — `/var/spool` is tmpfs, so cron is not a safe home for it. Full detail in `docs/05-service-cleanup.md` (*Exposure hardening*).
+
+### 14.3 Health telemetry (motiond v3.5)
+
+The motion daemon's JSON is now both an event feed and a heartbeat. Every poll it writes `state.json`; every tenth poll (`HEALTH_EVERY`) it also refreshes `uptime`, `memfree`, `load`, `fps`, `svc` and `talk`. HA turns those into six sensors and an alert, so a wedged encoder announces itself instead of being discovered days later. See `docs/07-motion-detection.md` (*Health telemetry*) and `docs/06-home-assistant.md` (*Health sensors and the offline alert*).
+
+Why `fps` and not just "is the process alive": the failure mode on this hardware is `snx_rtsp_server` alive at 0-2 fps after a codec wedge. Process checks call that healthy. The FPS counter does not.
+
+### 14.4 Log capping
+
+`/tmp/stream.log` used to grow forever until the tmpfs filled. `files/watchdog.sh` now truncates it in place at 1 MB on every 2 minute pass, before checking the stream. Truncate, not rotate: the log is opened with `>>` by the stream script, so `>` keeps the same inode and nothing needs restarting.
+
+### 14.5 Pre-roll clips
+
+A motion clip that starts at the trigger is too late — the interesting part already happened. The dockge-side pre-roll service (`files/preroll.py`, port 8750) keeps a two minute ring of 5 s MPEG-TS segments in RAM and, on request, concatenates the newest few with a live recording before remuxing to MP4 with AAC audio. HA calls it from `files/xiaofang_clip.sh`, falls back to a plain live recording if the service is down, and prunes after 7 days.
+
+The three things that cost time:
+
+- `-f segment` needs `-strftime 1` for the `%Y%m%d_%H%M%S` template.
+- MPEG-TS cannot carry the camera's `pcm_alaw` track, so audio must be re-encoded (`-c:a aac`) at segmentation time or the clips come out silent.
+- Segments are ~8 s, not the requested 5 s, because the encoder only emits keyframes every ~8 s and `-g` is inert on this hardware. The service ffprobes each segment and walks back by duration instead of counting files.
+
+### 14.6 Text to speech
+
+`input_text.xiaofang_say` → `shell_command.xiaofang_say_tts` → `files/xiaofang_say.sh` (python3 fetches the MP3, ffmpeg pipes 8 kHz unsigned PCM to port 8004) → camera speaker. Wrapped in a `script` with a `message` field so it is usable from the UI and from automations. The container's ffmpeg cannot fetch HTTPS (`return code: 8`) and the container has no curl, so the download has to happen in python3 — see `docs/12-talkback.md`.
+
+One configuration trap worth repeating: if `configuration.yaml` has no `script: !include scripts.yaml`, a script created through the UI is written to disk but never loaded, and `script.<name>` does not exist. Two hours of that, once.

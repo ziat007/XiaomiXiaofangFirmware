@@ -35,6 +35,30 @@ else
   fi
 fi
 
+# --- Talkback supervision ---------------------------------------------------
+# audiosink is independent of the video pipeline: if it dies, restart it rather
+# than reboot. /etc/talkback.sh is idempotent - it loads snx_i2s_gpio only when
+# /dev/snx_aud_gpio is missing and re-execs gpio_ms1, which is harmless.
+if [ -x /etc/talkback.sh ] && [ ! -e "$DEPLOY/DISABLE_TALKBACK" ]; then
+  if ! ps | grep -q "[a]udiosink"; then
+    logger -t watchdog "audiosink gone, restarting talkback"
+    /etc/talkback.sh >/dev/null 2>&1 &
+  fi
+fi
+
+# --- Log hygiene ------------------------------------------------------------
+# /tmp is RAM-backed and snx_rtsp_server writes a line per second (~1 MB/day),
+# so an unattended camera slowly eats free memory. Truncate in place instead of
+# rotating: the server inherits an append fd from stream-main.sh, and renaming
+# the file would leave it writing to an unlinked inode.
+if [ -f /tmp/stream.log ]; then
+  sz=$(ls -l /tmp/stream.log 2>/dev/null | tr -s ' ' | cut -d' ' -f5)
+  if [ -n "$sz" ] && [ "$sz" -gt 1048576 ]; then
+    logger -t watchdog "truncating /tmp/stream.log ($sz bytes)"
+    : > /tmp/stream.log
+  fi
+fi
+
 # --- Gateway watchdog -------------------------------------------------------
 if ping -c 2 -W 3 "$GW" >/dev/null 2>&1; then
   rm -f "$FAILFILE"
